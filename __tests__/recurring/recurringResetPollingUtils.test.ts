@@ -1,12 +1,16 @@
 import type { RecurringTask } from '@/api/generated';
 import { RecurringTaskStatus } from '@/api/generated';
 import {
+  buildActivePollDelaysMs,
   buildResetPollSchedule,
   fullWindowPollDelaysMs,
   hasNextResetAdvanced,
   hasTodaysResetRecorded,
+  isInResetPollWindow,
   minNextResetAtMs,
-  msUntilLocalClock,
+  readLocalTimeParts,
+  RESET_POLL_INTERVAL_MS,
+  shouldCatchUpResetPoll,
 } from '@/recurring/recurringResetPollingUtils';
 
 function task(nextResetAt: Date, lastResetAt: Date | null = null): RecurringTask {
@@ -27,8 +31,26 @@ function task(nextResetAt: Date, lastResetAt: Date | null = null): RecurringTask
 }
 
 describe('recurringResetPollingUtils', () => {
-  it('schedules five minute offsets for the midnight poll window', () => {
-    expect(fullWindowPollDelaysMs()).toEqual([0, 60_000, 120_000, 180_000, 240_000]);
+  it('uses a 30s interval across the ~9 minute midnight window', () => {
+    expect(RESET_POLL_INTERVAL_MS).toBe(30_000);
+    expect(fullWindowPollDelaysMs()).toHaveLength(18);
+    expect(fullWindowPollDelaysMs()[0]).toBe(0);
+    expect(fullWindowPollDelaysMs()[1]).toBe(30_000);
+  });
+
+  it('treats late evening and early morning as inside the poll window', () => {
+    expect(isInResetPollWindow({ year: 2026, month: 6, day: 8, hour: 23, minute: 57 })).toBe(
+      true,
+    );
+    expect(isInResetPollWindow({ year: 2026, month: 6, day: 9, hour: 0, minute: 5 })).toBe(
+      true,
+    );
+    expect(isInResetPollWindow({ year: 2026, month: 6, day: 9, hour: 0, minute: 6 })).toBe(
+      false,
+    );
+    expect(isInResetPollWindow({ year: 2026, month: 6, day: 8, hour: 23, minute: 56 })).toBe(
+      false,
+    );
   });
 
   it('detects when nextResetAt moved forward after the backend reset', () => {
@@ -58,8 +80,24 @@ describe('recurringResetPollingUtils', () => {
     expect(hasTodaysResetRecorded(tasks, 'Europe/Berlin', now)).toBe(true);
   });
 
-  it('builds remaining poll delays when already inside the midnight window', () => {
+  it('builds 30s poll delays for the remaining window after midnight', () => {
     const from = new Date('2026-06-08T22:02:10.000Z');
+    const plan = buildResetPollSchedule('Europe/Berlin', from);
+    const delays = buildActivePollDelaysMs('Europe/Berlin', from);
+
+    expect(plan.mode).toBe('active');
+    if (plan.mode !== 'active') {
+      return;
+    }
+
+    expect(plan.delaysMs).toEqual(delays);
+    expect(plan.delaysMs[0]).toBe(0);
+    expect(plan.delaysMs[1]).toBe(30_000);
+    expect(plan.delaysMs.length).toBeGreaterThan(4);
+  });
+
+  it('builds 30s poll delays when inside the pre-midnight window', () => {
+    const from = new Date('2026-06-08T21:58:10.000Z');
     const plan = buildResetPollSchedule('Europe/Berlin', from);
 
     expect(plan.mode).toBe('active');
@@ -67,9 +105,35 @@ describe('recurringResetPollingUtils', () => {
       return;
     }
 
-    expect(plan.delaysMs).toHaveLength(3);
-    expect(plan.delaysMs[0]).toBe(
-      msUntilLocalClock('Europe/Berlin', 0, 2, from),
+    expect(plan.delaysMs[0]).toBe(0);
+    expect(plan.delaysMs[1]).toBe(30_000);
+    expect(plan.delaysMs.length).toBeGreaterThan(10);
+  });
+
+  it('chunks wait until 23:57 to at most one minute', () => {
+    const from = new Date('2026-06-08T12:00:00.000Z');
+    const plan = buildResetPollSchedule('Europe/Berlin', from);
+
+    expect(plan.mode).toBe('wait');
+    if (plan.mode !== 'wait') {
+      return;
+    }
+
+    expect(plan.waitMs).toBe(60_000);
+  });
+
+  it('catch-up after a missed window when todays reset is not recorded', () => {
+    const now = new Date('2026-06-08T22:15:00.000Z');
+    const parts = readLocalTimeParts(now, 'Europe/Berlin');
+    const staleTasks = [
+      task(
+        new Date('2026-06-08T22:00:00.000Z'),
+        new Date('2026-06-07T22:00:00.000Z'),
+      ),
+    ];
+
+    expect(shouldCatchUpResetPoll(parts, staleTasks, 'Europe/Berlin', now)).toBe(
+      true,
     );
   });
 });

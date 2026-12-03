@@ -13,6 +13,7 @@ import {
   msUntilNextResetPollCycle,
   readLocalTimeParts,
   resolveRecurringResetTimezone,
+  shouldCatchUpResetPoll,
 } from '@/recurring/recurringResetPollingUtils';
 import {
   recurringTaskProgressQueryKey,
@@ -120,7 +121,10 @@ export default function RecurringTaskResetPolling() {
       baselineNextResetMsRef.current = null;
       windowCycleFinishedRef.current = true;
 
-      const waitMs = msUntilNextResetPollCycle(timeZone, from);
+      const waitMs = Math.min(
+        msUntilNextResetPollCycle(timeZone, from),
+        60_000,
+      );
       scheduleTimeout(waitMs, () => {
         windowCycleFinishedRef.current = false;
         planNextWindow(new Date());
@@ -131,9 +135,9 @@ export default function RecurringTaskResetPolling() {
       windowCycleFinishedRef.current = false;
       baselineNextResetMsRef.current = null;
 
-      const cachedTasks = queryClient.getQueryData<Awaited<ReturnType<typeof authApi.getRecurringTasks>>>(
-        recurringTasksQueryKey(accessToken),
-      );
+      const cachedTasks = queryClient.getQueryData<
+        Awaited<ReturnType<typeof authApi.getRecurringTasks>>
+      >(recurringTasksQueryKey(accessToken));
       if (cachedTasks?.length) {
         baselineNextResetMsRef.current = minNextResetAtMs(cachedTasks);
       }
@@ -166,30 +170,50 @@ export default function RecurringTaskResetPolling() {
       const plan = buildResetPollSchedule(timeZone, from);
 
       if (plan.mode === 'active') {
+        if (plan.delaysMs.length === 0) {
+          finishPollWindowCycle(from);
+          return;
+        }
         armPollDelays(plan.delaysMs);
         return;
       }
 
+      // Chunked wait: re-plan at least every minute so we enter the window even
+      // if a multi-hour timer was paused while the app was backgrounded.
       scheduleTimeout(plan.waitMs, () => {
-        armPollDelays(plan.delaysMs);
+        planNextWindow(new Date());
       });
     }
 
-    function resumeIfInWindow() {
-      if (windowCycleFinishedRef.current) {
+    function resumeCatchUp() {
+      const now = new Date();
+      const parts = readLocalTimeParts(now, timeZone);
+      const cachedTasks = queryClient.getQueryData<
+        Awaited<ReturnType<typeof authApi.getRecurringTasks>>
+      >(recurringTasksQueryKey(accessToken));
+
+      if (!shouldCatchUpResetPoll(parts, cachedTasks, timeZone, now)) {
         return;
       }
 
-      const parts = readLocalTimeParts(new Date(), timeZone);
-      if (!isInResetPollWindow(parts)) {
+      windowCycleFinishedRef.current = false;
+
+      if (isInResetPollWindow(parts)) {
+        if (timeoutIdsRef.current.length > 0) {
+          return;
+        }
+        planNextWindow(now);
         return;
       }
 
-      if (timeoutIdsRef.current.length > 0) {
-        return;
-      }
-
-      planNextWindow();
+      // Missed the window (e.g. screen off until 00:15) — one catch-up GET.
+      clearScheduledPolls();
+      void (async () => {
+        const done = await pollOnce();
+        if (done || !isInResetPollWindow(readLocalTimeParts(new Date(), timeZone))) {
+          finishPollWindowCycle();
+        }
+      })();
     }
 
     planNextWindow();
@@ -198,7 +222,7 @@ export default function RecurringTaskResetPolling() {
       'change',
       (nextState: AppStateStatus) => {
         if (nextState === 'active') {
-          resumeIfInWindow();
+          resumeCatchUp();
         }
       },
     );

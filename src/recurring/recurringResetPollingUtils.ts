@@ -1,11 +1,19 @@
 import type { RecurringTask } from '@/api/generated';
 import { isPremiumPreviewTask } from '@/utils/recurringPremiumPreview';
 
-/** Local midnight — GETs perform on-demand reset when due. */
-export const RESET_POLL_START_MINUTE = 0;
-export const RESET_POLL_END_MINUTE = 4;
-/** First local minute after the poll window — used to avoid re-arming until the window ends. */
-export const RESET_POLL_COOLDOWN_MINUTE = 5;
+/** Poll every 30s inside the midnight window (user timezone). */
+export const RESET_POLL_INTERVAL_MS = 30_000;
+
+/** Window start (inclusive): 23:57 local. */
+export const RESET_POLL_WINDOW_START = { hour: 23, minute: 57 } as const;
+
+/** First minute after the poll window — avoid re-arming until this time. */
+export const RESET_POLL_COOLDOWN_HOUR = 0;
+export const RESET_POLL_COOLDOWN_MINUTE = 6;
+
+/** Re-check schedule at least this often so overnight waits are not one long timer. */
+export const RESET_POLL_WAIT_CHUNK_MS = 60_000;
+
 const MS_PER_MINUTE = 60_000;
 
 export type LocalTimeParts = {
@@ -61,21 +69,31 @@ export function readLocalTimeParts(date: Date, timeZone: string): LocalTimeParts
   const read = (type: Intl.DateTimeFormatPartTypes) =>
     Number(parts.find(part => part.type === type)?.value ?? '0');
 
+  // en-US hour12:false can yield "24" for midnight — normalize to 0.
+  const hour = read('hour') % 24;
+
   return {
     year: read('year'),
     month: read('month'),
     day: read('day'),
-    hour: read('hour'),
+    hour,
     minute: read('minute'),
   };
 }
 
+/** Order within the wrap-around window: 23:57=-3 … 00:00=0 … 00:05=5. */
+export function resetPollWindowOrder(hour: number, minute: number): number | null {
+  if (hour === 23 && minute >= 57) {
+    return minute - 60;
+  }
+  if (hour === 0 && minute <= 5) {
+    return minute;
+  }
+  return null;
+}
+
 export function isInResetPollWindow(parts: LocalTimeParts): boolean {
-  return (
-    parts.hour === 0 &&
-    parts.minute >= RESET_POLL_START_MINUTE &&
-    parts.minute <= RESET_POLL_END_MINUTE
-  );
+  return resetPollWindowOrder(parts.hour, parts.minute) != null;
 }
 
 /** Milliseconds from `from` until the next local clock time (hour:minute) in `timeZone`. */
@@ -99,9 +117,36 @@ export function msUntilLocalClock(
   return 24 * 60 * MS_PER_MINUTE;
 }
 
+/** Delays from `from` every 30s until local cooldown (00:06). */
+export function buildActivePollDelaysMs(
+  timeZone: string,
+  from = new Date(),
+): number[] {
+  const endDelayMs = msUntilLocalClock(
+    timeZone,
+    RESET_POLL_COOLDOWN_HOUR,
+    RESET_POLL_COOLDOWN_MINUTE,
+    from,
+  );
+
+  if (endDelayMs <= 0) {
+    return [];
+  }
+
+  const delaysMs: number[] = [];
+  for (let delay = 0; delay < endDelayMs; delay += RESET_POLL_INTERVAL_MS) {
+    delaysMs.push(delay);
+  }
+  return delaysMs;
+}
+
+/** Full-window length helper (23:57:00 → 00:06:00 ≈ 9 minutes). */
 export function fullWindowPollDelaysMs(): number[] {
-  const count = RESET_POLL_END_MINUTE - RESET_POLL_START_MINUTE + 1;
-  return Array.from({ length: count }, (_, index) => index * MS_PER_MINUTE);
+  const windowMs =
+    (RESET_POLL_COOLDOWN_MINUTE + (60 - RESET_POLL_WINDOW_START.minute)) *
+    MS_PER_MINUTE;
+  const count = Math.floor(windowMs / RESET_POLL_INTERVAL_MS);
+  return Array.from({ length: count }, (_, index) => index * RESET_POLL_INTERVAL_MS);
 }
 
 export type ResetPollSchedulePlan =
@@ -112,14 +157,12 @@ export type ResetPollSchedulePlan =
   | {
       mode: 'wait';
       waitMs: number;
-      delaysMs: number[];
     };
 
 /**
- * Poll once per minute from 00:00 through 00:04 (user timezone).
+ * Poll every 30s from 23:57 through 00:05 (user timezone).
  * GETs trigger the pending on-demand reset when due.
  */
-/** Wait until the next 00:00, or until 00:05 if still inside today's poll window. */
 export function msUntilNextResetPollCycle(
   timeZone: string,
   from = new Date(),
@@ -127,10 +170,20 @@ export function msUntilNextResetPollCycle(
   const parts = readLocalTimeParts(from, timeZone);
 
   if (isInResetPollWindow(parts)) {
-    return msUntilLocalClock(timeZone, 0, RESET_POLL_COOLDOWN_MINUTE, from);
+    return msUntilLocalClock(
+      timeZone,
+      RESET_POLL_COOLDOWN_HOUR,
+      RESET_POLL_COOLDOWN_MINUTE,
+      from,
+    );
   }
 
-  return msUntilLocalClock(timeZone, 0, RESET_POLL_START_MINUTE, from);
+  return msUntilLocalClock(
+    timeZone,
+    RESET_POLL_WINDOW_START.hour,
+    RESET_POLL_WINDOW_START.minute,
+    from,
+  );
 }
 
 export function buildResetPollSchedule(
@@ -138,26 +191,53 @@ export function buildResetPollSchedule(
   from = new Date(),
 ): ResetPollSchedulePlan {
   const parts = readLocalTimeParts(from, timeZone);
-  const fullWindow = fullWindowPollDelaysMs();
 
   if (isInResetPollWindow(parts)) {
-    const firstMinute = Math.max(parts.minute, RESET_POLL_START_MINUTE);
-    const delaysMs: number[] = [];
-
-    for (let minute = firstMinute; minute <= RESET_POLL_END_MINUTE; minute++) {
-      delaysMs.push(msUntilLocalClock(timeZone, 0, minute, from));
-    }
-
-    return { mode: 'active', delaysMs };
+    return {
+      mode: 'active',
+      delaysMs: buildActivePollDelaysMs(timeZone, from),
+    };
   }
-
-  const waitMs = msUntilLocalClock(timeZone, 0, RESET_POLL_START_MINUTE, from);
 
   return {
     mode: 'wait',
-    waitMs,
-    delaysMs: fullWindow,
+    waitMs: Math.min(
+      msUntilLocalClock(
+        timeZone,
+        RESET_POLL_WINDOW_START.hour,
+        RESET_POLL_WINDOW_START.minute,
+        from,
+      ),
+      RESET_POLL_WAIT_CHUNK_MS,
+    ),
   };
+}
+
+/**
+ * After resume: catch up if we are in the window, or if today's reset is still
+ * missing after the window (screen-off / killed timers).
+ */
+export function shouldCatchUpResetPoll(
+  parts: LocalTimeParts,
+  tasks: RecurringTask[] | undefined,
+  timeZone: string,
+  now = new Date(),
+): boolean {
+  if (isInResetPollWindow(parts)) {
+    return true;
+  }
+
+  const minutesOfDay = parts.hour * 60 + parts.minute;
+  const windowEnded = minutesOfDay >= RESET_POLL_COOLDOWN_MINUTE;
+  if (!windowEnded) {
+    return false;
+  }
+
+  if (!tasks?.length) {
+    return true;
+  }
+
+  return !hasTodaysResetRecorded(tasks, timeZone, now);
 }
 
 /** UTC instant of 00:00 on the given local calendar day in `timeZone`. */
@@ -176,7 +256,7 @@ export function localDailyResetInstantMs(
       parts.month === localDay.month &&
       parts.day === localDay.day &&
       parts.hour === 0 &&
-      parts.minute === RESET_POLL_START_MINUTE
+      parts.minute === 0
     ) {
       return candidate.getTime();
     }

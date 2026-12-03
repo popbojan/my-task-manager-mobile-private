@@ -1,7 +1,7 @@
 
 # UpdateUserPreferencesRequest
 
-Required non-empty JSON object with at least one supported preference field (anyOf). Unknown properties are rejected. Clients that previously sent webLastLoginAt must stop; login time is set only on successful OTP login. Call when language, timezone, app version, OS version, or browser version changed, or when the user explicitly changes preferences (including notifications). For an OS- or browser-version change, send X-Device-Id and the corresponding version header with at least one preference field in the body (e.g. language or timezone). Unchanged values may be included; regular start/foreground sync is not required. New clients report device version via X-App-Version; body mobileAppVersion remains for older clients and updates only User.mobileAppVersion. 
+Required non-empty JSON object with at least one supported preference field (anyOf). Unknown properties are rejected. Clients that previously sent webLastLoginAt must stop; login time is set only on successful OTP login. Call when language, timezone, device metadata, or versions changed; when completing or skipping onboarding or the personal intro; or when the user explicitly changes preferences (including notifications). Onboarding and personal-intro timestamps are sent only for that event. Unchanged values may be included; regular start/foreground sync is not required. Language, timezone, and onboarding remain on the user and do not require UserDevice creation by themselves. Body notificationEnabled and notificationTime update only UserDevice.notificationsEnabled and UserDevice.notificationTime. Device create-or-update from headers and all preference changes share one transaction. Device app version is sent only via X-App-Version. 
 
 ## Properties
 
@@ -14,7 +14,6 @@ Name | Type
 `personalIntroSeenAt` | Date
 `mobileOnboardingSeenAt` | Date
 `webOnboardingSeenAt` | Date
-`mobileAppVersion` | string
 `personalFocusTaskName` | string
 `personalFocusMotivation` | string
 `webLastSeenAt` | Date
@@ -33,7 +32,6 @@ const example = {
   "personalIntroSeenAt": null,
   "mobileOnboardingSeenAt": null,
   "webOnboardingSeenAt": null,
-  "mobileAppVersion": null,
   "personalFocusTaskName": null,
   "personalFocusMotivation": null,
   "webLastSeenAt": null,

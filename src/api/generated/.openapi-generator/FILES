@@ -30,7 +30,6 @@ docs/RecurringTaskStatus.md
 docs/ReminderCommandOutboxItem.md
 docs/ReminderType.md
 docs/RequestOtp200Response.md
-docs/RequestOtp409Response.md
 docs/Subscription.md
 docs/SubscriptionAccess.md
 docs/SubscriptionProvider.md
@@ -41,6 +40,7 @@ docs/TaskPriority.md
 docs/TaskStatus.md
 docs/UpdateRecurringTaskRequest.md
 docs/UpdateTaskRequest.md
+docs/UpdateUserPreferences409Response.md
 docs/UpdateUserPreferencesRequest.md
 docs/User.md
 docs/UserDevice.md
@@ -75,7 +75,6 @@ models/RecurringTaskStatus.ts
 models/ReminderCommandOutboxItem.ts
 models/ReminderType.ts
 models/RequestOtp200Response.ts
-models/RequestOtp409Response.ts
 models/Subscription.ts
 models/SubscriptionAccess.ts
 models/SubscriptionProvider.ts
@@ -86,6 +85,7 @@ models/TaskPriority.ts
 models/TaskStatus.ts
 models/UpdateRecurringTaskRequest.ts
 models/UpdateTaskRequest.ts
+models/UpdateUserPreferences409Response.ts
 models/UpdateUserPreferencesRequest.ts
 models/User.ts
 models/UserDevice.ts

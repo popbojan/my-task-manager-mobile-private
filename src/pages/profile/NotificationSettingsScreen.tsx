@@ -119,8 +119,8 @@ export default function NotificationSettingsScreen({
     setPrefs(fromUser);
     void saveDailyOpenTasksReminderPrefs(fromUser).catch(() => undefined);
   }, [
-    currentUserQuery.data?.notificationEnabled,
-    currentUserQuery.data?.notificationTime,
+    currentUserQuery.data?.device?.notificationsEnabled,
+    currentUserQuery.data?.device?.notificationTime,
   ]);
 
   useEffect(() => {

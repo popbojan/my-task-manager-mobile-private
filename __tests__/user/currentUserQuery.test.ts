@@ -5,22 +5,35 @@ jest.mock('@/api/authClient', () => ({
   },
 }));
 
+const fullDeviceHeaders = {
+  xDeviceId: 'device-1',
+  xDevicePlatform: 'ANDROID',
+  xAppVersion: '1.2.7',
+  xDeviceManufacturer: 'Google',
+  xDeviceModel: 'Pixel',
+  xDeviceOSName: 'Android',
+  xDeviceOSVersion: '14',
+};
+
 jest.mock('@/device/deviceRequestHeaders', () => ({
   getCurrentUserDeviceHeaders: jest.fn(async () => ({
     xDeviceId: 'device-1',
     xDevicePlatform: 'ANDROID',
   })),
-  getPreferencesDeviceHeaders: jest.fn(async options => ({
-    xDeviceId: 'device-1',
-    ...(options?.syncAppVersion ? { xAppVersion: '1.2.7' } : {}),
-    ...(options?.syncOsVersion ? { xDeviceOSVersion: '14' } : {}),
-  })),
+  getPreferencesDeviceHeaders: jest.fn(async () => fullDeviceHeaders),
+  getAuthDeviceHeaders: jest.fn(async () => fullDeviceHeaders),
+}));
+
+jest.mock('@/device/deviceId', () => ({
+  rotateDeviceId: jest.fn(async () => 'device-2'),
 }));
 
 jest.mock('@/device/deviceSystemInfo', () => ({
   getDeviceOsVersion: jest.fn(() => '14'),
   getDeviceManufacturer: jest.fn(() => 'Google'),
   getDeviceModel: jest.fn(() => 'Pixel'),
+  getDeviceOsName: jest.fn(() => 'Android'),
+  getRequiredDeviceModel: jest.fn(() => 'Pixel'),
 }));
 
 jest.mock('@/user/deviceTimezone', () => ({
@@ -33,43 +46,45 @@ jest.mock('@/user/mobileAppVersion', () => ({
 
 jest.mock('@/notifications/dailyOpenTasksReminderPrefs', () => ({
   dailyOpenTasksReminderPrefsFromUser: jest.fn(user => ({
-    enabled: user.notificationEnabled,
-    notificationTime: user.notificationTime,
+    enabled: user.device?.notificationsEnabled === true,
+    notificationTime: user.device?.notificationTime ?? '20:00',
   })),
   saveDailyOpenTasksReminderPrefs: jest.fn(async prefs => prefs),
 }));
 
 import { QueryClient } from '@tanstack/react-query';
 import { authApi } from '@/api/authClient';
-import { Language, type User } from '@/api/generated';
+import { Language, type User, type UserDevice } from '@/api/generated';
 import { loadCurrentUserWithTimezoneSync } from '@/user/currentUserQuery';
 
 const getCurrentUser = authApi.getCurrentUser as jest.Mock;
 const updateUserPreferences = authApi.updateUserPreferences as jest.Mock;
+
+const baseDevice: UserDevice = {
+  deviceId: 'device-1',
+  platform: 'ANDROID',
+  appVersion: '1.2.7',
+  manufacturer: 'Google',
+  model: 'Pixel',
+  osName: 'Android',
+  osVersion: '14',
+  browserName: null,
+  browserVersion: null,
+  notificationsEnabled: true,
+  notificationTime: '20:00',
+};
 
 const baseUser: User = {
   id: 'user-1',
   email: 'user@example.com',
   language: Language.De,
   timezone: 'Pacific/Pago_Pago',
-  notificationEnabled: true,
-  notificationTime: '20:00',
   personalIntroSeenAt: null,
   mobileOnboardingSeenAt: null,
   webOnboardingSeenAt: null,
   personalFocusTaskName: null,
   personalFocusMotivation: null,
-  mobileAppVersion: '1.2.7',
-  device: {
-    deviceId: 'device-1',
-    platform: 'ANDROID',
-    appVersion: '1.2.7',
-    manufacturer: 'Google',
-    model: 'Pixel',
-    osVersion: '14',
-    notificationsEnabled: true,
-    notificationTime: '20:00',
-  },
+  device: baseDevice,
 };
 
 describe('loadCurrentUserWithTimezoneSync', () => {
@@ -86,14 +101,12 @@ describe('loadCurrentUserWithTimezoneSync', () => {
     updateUserPreferences.mockResolvedValue({
       language: Language.De,
       timezone: 'Pacific/Auckland',
-      notificationEnabled: true,
-      notificationTime: '20:00',
       personalIntroSeenAt: null,
       mobileOnboardingSeenAt: null,
       webOnboardingSeenAt: null,
       personalFocusTaskName: null,
       personalFocusMotivation: null,
-      device: baseUser.device,
+      device: baseDevice,
     });
     const invalidateQueries = jest.spyOn(queryClient, 'invalidateQueries');
 
@@ -106,9 +119,8 @@ describe('loadCurrentUserWithTimezoneSync', () => {
     expect(updateUserPreferences).toHaveBeenCalledWith({
       updateUserPreferencesRequest: {
         timezone: 'Pacific/Auckland',
-        mobileAppVersion: '1.2.7',
       },
-      xDeviceId: 'device-1',
+      ...fullDeviceHeaders,
     });
     expect(user.timezone).toBe('Pacific/Auckland');
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['history'] });
@@ -119,22 +131,20 @@ describe('loadCurrentUserWithTimezoneSync', () => {
       ...baseUser,
       timezone: 'Pacific/Auckland',
       device: {
-        ...baseUser.device!,
+        ...baseDevice,
         appVersion: '1.3.0',
       },
     });
     updateUserPreferences.mockResolvedValue({
       language: Language.De,
       timezone: 'Pacific/Auckland',
-      notificationEnabled: true,
-      notificationTime: '20:00',
       personalIntroSeenAt: null,
       mobileOnboardingSeenAt: null,
       webOnboardingSeenAt: null,
       personalFocusTaskName: null,
       personalFocusMotivation: null,
       device: {
-        ...baseUser.device!,
+        ...baseDevice,
         appVersion: '1.2.7',
       },
     });
@@ -143,50 +153,53 @@ describe('loadCurrentUserWithTimezoneSync', () => {
 
     expect(updateUserPreferences).toHaveBeenCalledWith({
       updateUserPreferencesRequest: {
-        mobileAppVersion: '1.2.7',
+        timezone: 'Pacific/Auckland',
       },
-      xDeviceId: 'device-1',
-      xAppVersion: '1.2.7',
+      ...fullDeviceHeaders,
     });
   });
 
-  it('does not PATCH device versions when device is null', async () => {
+  it('PATCHes to register device versions when device is null', async () => {
     getCurrentUser.mockResolvedValue({
       ...baseUser,
       timezone: 'Pacific/Auckland',
-      mobileAppVersion: null,
       device: null,
+    });
+    updateUserPreferences.mockResolvedValue({
+      language: Language.De,
+      timezone: 'Pacific/Auckland',
+      personalIntroSeenAt: null,
+      mobileOnboardingSeenAt: null,
+      webOnboardingSeenAt: null,
+      personalFocusTaskName: null,
+      personalFocusMotivation: null,
+      device: baseDevice,
     });
 
     const user = await loadCurrentUserWithTimezoneSync(queryClient, 'token');
 
-    expect(updateUserPreferences).not.toHaveBeenCalled();
-    expect(user.device).toBeNull();
+    expect(updateUserPreferences).toHaveBeenCalled();
+    expect(user.device?.deviceId).toBe('device-1');
   });
 
-  it('patches OS version with timezone body when only OS changed', async () => {
+  it('patches with timezone body when only OS version changed', async () => {
     getCurrentUser.mockResolvedValue({
       ...baseUser,
       timezone: 'Pacific/Auckland',
       device: {
-        ...baseUser.device!,
+        ...baseDevice,
         osVersion: '13',
       },
     });
     updateUserPreferences.mockResolvedValue({
       language: Language.De,
       timezone: 'Pacific/Auckland',
-      notificationEnabled: true,
-      notificationTime: '20:00',
       personalIntroSeenAt: null,
       mobileOnboardingSeenAt: null,
       webOnboardingSeenAt: null,
       personalFocusTaskName: null,
       personalFocusMotivation: null,
-      device: {
-        ...baseUser.device!,
-        osVersion: '14',
-      },
+      device: baseDevice,
     });
 
     await loadCurrentUserWithTimezoneSync(queryClient, 'token');
@@ -194,10 +207,19 @@ describe('loadCurrentUserWithTimezoneSync', () => {
     expect(updateUserPreferences).toHaveBeenCalledWith({
       updateUserPreferencesRequest: {
         timezone: 'Pacific/Auckland',
-        mobileAppVersion: '1.2.7',
       },
-      xDeviceId: 'device-1',
-      xDeviceOSVersion: '14',
+      ...fullDeviceHeaders,
     });
+  });
+
+  it('does not PATCH when timezone and device versions already match', async () => {
+    getCurrentUser.mockResolvedValue({
+      ...baseUser,
+      timezone: 'Pacific/Auckland',
+    });
+
+    await loadCurrentUserWithTimezoneSync(queryClient, 'token');
+
+    expect(updateUserPreferences).not.toHaveBeenCalled();
   });
 });

@@ -8,8 +8,7 @@ import {
 } from '@/device/deviceSystemInfo';
 import { getMobileAppVersion } from '@/user/mobileAppVersion';
 
-/** Auth OTP — full device registration headers (no browser fields on mobile). */
-export async function getAuthDeviceHeaders(): Promise<{
+export type DeviceRequestHeaders = {
   xDeviceId: string;
   xDevicePlatform: DevicePlatform;
   xAppVersion: string;
@@ -17,7 +16,14 @@ export async function getAuthDeviceHeaders(): Promise<{
   xDeviceModel: string;
   xDeviceOSName?: string;
   xDeviceOSVersion: string;
-}> {
+};
+
+/**
+ * Full device headers for Auth OTP and Preferences PATCH.
+ * Sends all known metadata; omits unknown optionals (no nulls).
+ * ANDROID always includes model (required with device headers).
+ */
+export async function getAuthDeviceHeaders(): Promise<DeviceRequestHeaders> {
   const xDeviceId = await getOrCreateDeviceId();
   const manufacturer = getDeviceManufacturer();
   const osName = getDeviceOsName();
@@ -33,6 +39,11 @@ export async function getAuthDeviceHeaders(): Promise<{
   };
 }
 
+/** Same payload as auth — Preferences upserts the device from these headers. */
+export async function getPreferencesDeviceHeaders(): Promise<DeviceRequestHeaders> {
+  return getAuthDeviceHeaders();
+}
+
 /**
  * GET /users/me lookup — id + platform required together by contract.
  * Does not create/update the device.
@@ -45,30 +56,5 @@ export async function getCurrentUserDeviceHeaders(): Promise<{
   return {
     xDeviceId,
     xDevicePlatform: DevicePlatform.Android,
-  };
-}
-
-export type PreferencesDeviceHeaderOptions = {
-  syncAppVersion?: boolean;
-  syncOsVersion?: boolean;
-};
-
-/** PATCH preferences — never send platform / manufacturer / model. */
-export async function getPreferencesDeviceHeaders(
-  options: PreferencesDeviceHeaderOptions = {},
-): Promise<{
-  xDeviceId: string;
-  xAppVersion?: string;
-  xDeviceOSVersion?: string;
-}> {
-  const xDeviceId = await getOrCreateDeviceId();
-  return {
-    xDeviceId,
-    ...(options.syncAppVersion
-      ? { xAppVersion: getMobileAppVersion() }
-      : {}),
-    ...(options.syncOsVersion
-      ? { xDeviceOSVersion: getDeviceOsVersion() }
-      : {}),
   };
 }

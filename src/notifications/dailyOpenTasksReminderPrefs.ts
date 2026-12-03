@@ -54,12 +54,26 @@ export async function saveDailyOpenTasksReminderPrefs(
   return normalized;
 }
 
-/** Map User preferences (Railway) → local/native reminder prefs. */
+/**
+ * Per-device reminder settings from User.device (1.17.12+).
+ * Missing device → local defaults (no user-level notification fields anymore).
+ */
 export function dailyOpenTasksReminderPrefsFromUser(
-  user: Pick<User, 'notificationEnabled' | 'notificationTime'>,
+  user: Pick<User, 'device'>,
 ): DailyOpenTasksReminderPrefs {
-  return normalizePrefs({
-    enabled: user.notificationEnabled,
-    notificationTime: user.notificationTime,
-  });
+  const device = user.device;
+  if (device == null) {
+    return { ...DEFAULT_DAILY_OPEN_TASKS_REMINDER_PREFS };
+  }
+
+  const notificationTime =
+    typeof device.notificationTime === 'string' &&
+    isValidNotificationTime(device.notificationTime)
+      ? device.notificationTime
+      : DEFAULT_DAILY_OPEN_TASKS_REMINDER_TIME;
+
+  return {
+    enabled: device.notificationsEnabled === true,
+    notificationTime,
+  };
 }

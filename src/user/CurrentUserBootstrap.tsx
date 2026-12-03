@@ -1,8 +1,8 @@
 import { useCurrentUser } from '@/user/useCurrentUser';
 
 /**
- * Loads GET /users/me after authentication, reports mobileAppVersion, and
- * synchronizes device timezone via PATCH /users/me/preferences when needed.
+ * Loads GET /users/me after authentication and syncs timezone / device versions
+ * via PATCH /users/me/preferences when they differ from the device.
  */
 export default function CurrentUserBootstrap() {
   useCurrentUser();

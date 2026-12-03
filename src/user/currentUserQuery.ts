@@ -37,29 +37,19 @@ function resolveDeviceSyncNeeds(user: User): {
   const deviceTimezone = getDeviceTimezone();
   const installedAppVersion = getMobileAppVersion();
   const localOsVersion = getDeviceOsVersion();
-  const needsTimezoneSync = shouldUpdateDeviceTimezone(
-    user.timezone,
-    deviceTimezone,
-  );
-
-  // Without a registered device, never PATCH for device versions (no create on
-  // preferences → would loop forever when device stays null).
-  if (user.device == null) {
-    return {
-      needsTimezoneSync,
-      needsAppVersionSync: false,
-      needsOsVersionSync: false,
-    };
-  }
 
   return {
-    needsTimezoneSync,
+    needsTimezoneSync: shouldUpdateDeviceTimezone(
+      user.timezone,
+      deviceTimezone,
+    ),
+    // Preferences create/update the device (1.17.12); compare against device fields.
     needsAppVersionSync: shouldSyncDeviceField(
-      user.device.appVersion,
+      user.device?.appVersion,
       installedAppVersion,
     ),
     needsOsVersionSync: shouldSyncDeviceField(
-      user.device.osVersion,
+      user.device?.osVersion,
       localOsVersion,
     ),
   };
@@ -92,21 +82,10 @@ export async function syncDevicePreferencesIfNeeded(
     const deviceTimezone = getDeviceTimezone();
     const installedAppVersion = getMobileAppVersion();
 
-    // Body is required; for OS-only updates send the current timezone.
-    const patch =
-      needsTimezoneSync || needsOsVersionSync
-        ? { timezone: deviceTimezone }
-        : {};
-
-    const preferences = await patchUserPreferences(
-      queryClient,
-      accessToken,
-      patch,
-      {
-        syncAppVersion: needsAppVersionSync,
-        syncOsVersion: needsOsVersionSync,
-      },
-    );
+    // Body is required; include timezone whenever we sync (also for version-only).
+    const preferences = await patchUserPreferences(queryClient, accessToken, {
+      timezone: deviceTimezone,
+    });
 
     if (needsTimezoneSync) {
       void queryClient
@@ -121,13 +100,10 @@ export async function syncDevicePreferencesIfNeeded(
     }
 
     let updatedUser = applyPreferencesToCurrentUser(user, preferences);
-    if (needsAppVersionSync) {
+    if (needsAppVersionSync && updatedUser.device) {
       updatedUser = {
         ...updatedUser,
-        mobileAppVersion: installedAppVersion,
-        device: updatedUser.device
-          ? { ...updatedUser.device, appVersion: installedAppVersion }
-          : updatedUser.device,
+        device: { ...updatedUser.device, appVersion: installedAppVersion },
       };
     }
     if (needsOsVersionSync && updatedUser.device) {

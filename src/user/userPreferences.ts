@@ -5,25 +5,14 @@ import type {
   UserPreferencesResponse,
 } from '@/api/generated';
 import { authApi } from '@/api/authClient';
-import {
-  getPreferencesDeviceHeaders,
-  type PreferencesDeviceHeaderOptions,
-} from '@/device/deviceRequestHeaders';
+import { isAuthDeviceConflictError } from '@/device/authDeviceConflictRetry';
+import { rotateDeviceId } from '@/device/deviceId';
+import { getPreferencesDeviceHeaders } from '@/device/deviceRequestHeaders';
 import {
   buildPersonalIntroPreferencesPatch,
   type PersonalIntroFocusInput,
 } from '@/onboarding/personalIntroPreferences';
-import { getMobileAppVersion } from '@/user/mobileAppVersion';
 import { currentUserQueryKey } from '@/user/currentUserQuery';
-
-export function withMobileAppVersion(
-  patch: Omit<UpdateUserPreferencesRequest, 'mobileAppVersion'>,
-): UpdateUserPreferencesRequest {
-  return {
-    ...patch,
-    mobileAppVersion: getMobileAppVersion(),
-  };
-}
 
 export function applyPreferencesToCurrentUser(
   user: User,
@@ -33,8 +22,6 @@ export function applyPreferencesToCurrentUser(
     ...user,
     language: preferences.language,
     timezone: preferences.timezone,
-    notificationEnabled: preferences.notificationEnabled,
-    notificationTime: preferences.notificationTime,
     personalIntroSeenAt: preferences.personalIntroSeenAt,
     mobileOnboardingSeenAt: preferences.mobileOnboardingSeenAt,
     webOnboardingSeenAt: preferences.webOnboardingSeenAt,
@@ -44,17 +31,35 @@ export function applyPreferencesToCurrentUser(
   };
 }
 
+async function updateUserPreferencesOnce(
+  patch: UpdateUserPreferencesRequest,
+): Promise<UserPreferencesResponse> {
+  const deviceHeaders = await getPreferencesDeviceHeaders();
+  return authApi.updateUserPreferences({
+    updateUserPreferencesRequest: patch,
+    ...deviceHeaders,
+  });
+}
+
+/**
+ * PATCH preferences with required device headers. On platform/model mismatch,
+ * rotate installation id once and retry (same as auth OTP).
+ */
 export async function patchUserPreferences(
   queryClient: QueryClient,
   accessToken: string | null,
-  patch: Omit<UpdateUserPreferencesRequest, 'mobileAppVersion'>,
-  deviceOptions?: PreferencesDeviceHeaderOptions,
+  patch: UpdateUserPreferencesRequest,
 ): Promise<UserPreferencesResponse> {
-  const deviceHeaders = await getPreferencesDeviceHeaders(deviceOptions);
-  const preferences = await authApi.updateUserPreferences({
-    updateUserPreferencesRequest: withMobileAppVersion(patch),
-    ...deviceHeaders,
-  });
+  let preferences: UserPreferencesResponse;
+  try {
+    preferences = await updateUserPreferencesOnce(patch);
+  } catch (error) {
+    if (!(await isAuthDeviceConflictError(error))) {
+      throw error;
+    }
+    await rotateDeviceId();
+    preferences = await updateUserPreferencesOnce(patch);
+  }
 
   if (accessToken) {
     queryClient.setQueryData<User>(

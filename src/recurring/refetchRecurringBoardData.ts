@@ -4,6 +4,7 @@ import {
   recurringTaskProgressQueryKey,
   recurringTasksQueryKey,
 } from '@/recurring/recurringQueryKeys';
+import { getRecurringTasks } from '@/recurring/recurringTasksApi';
 import { isApiPremiumRequiredError } from '@/utils/apiError';
 
 /** Fresh recurring tasks (per-task streak) + global progress — e.g. after history repair. */
@@ -14,7 +15,7 @@ export async function refetchRecurringBoardData(
   const results = await Promise.allSettled([
     queryClient.fetchQuery({
       queryKey: recurringTasksQueryKey(accessToken),
-      queryFn: () => authApi.getRecurringTasks(),
+      queryFn: () => getRecurringTasks(),
       staleTime: 0,
     }),
     queryClient.fetchQuery({

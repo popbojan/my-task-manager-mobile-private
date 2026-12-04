@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
-import { authApi } from '@/api/authClient';
 import { useAuth } from '@/auth/AuthContext';
 import { getApiBaseUrl } from '@/config/api';
 import {
@@ -19,6 +18,7 @@ import {
   recurringTaskProgressQueryKey,
   recurringTasksQueryKey,
 } from '@/recurring/recurringQueryKeys';
+import { getRecurringTasks } from '@/recurring/recurringTasksApi';
 import { isApiPremiumRequiredError } from '@/utils/apiError';
 import { isPremiumPreviewTask } from '@/utils/recurringPremiumPreview';
 import { useCurrentUser } from '@/user/useCurrentUser';
@@ -82,7 +82,7 @@ export default function RecurringTaskResetPolling() {
           console.info(`[reset-poll] GET ${getApiBaseUrl()}/recurring-tasks`);
         }
 
-        const tasks = await authApi.getRecurringTasks();
+        const tasks = await getRecurringTasks();
         queryClient.setQueryData(recurringTasksQueryKey(accessToken), tasks);
 
         const realTasks = tasks.filter(task => !isPremiumPreviewTask(task.id));
@@ -136,7 +136,7 @@ export default function RecurringTaskResetPolling() {
       baselineNextResetMsRef.current = null;
 
       const cachedTasks = queryClient.getQueryData<
-        Awaited<ReturnType<typeof authApi.getRecurringTasks>>
+        Awaited<ReturnType<typeof getRecurringTasks>>
       >(recurringTasksQueryKey(accessToken));
       if (cachedTasks?.length) {
         baselineNextResetMsRef.current = minNextResetAtMs(cachedTasks);
@@ -189,7 +189,7 @@ export default function RecurringTaskResetPolling() {
       const now = new Date();
       const parts = readLocalTimeParts(now, timeZone);
       const cachedTasks = queryClient.getQueryData<
-        Awaited<ReturnType<typeof authApi.getRecurringTasks>>
+        Awaited<ReturnType<typeof getRecurringTasks>>
       >(recurringTasksQueryKey(accessToken));
 
       if (!shouldCatchUpResetPoll(parts, cachedTasks, timeZone, now)) {

@@ -31,6 +31,7 @@ import {
   recurringTaskProgressQueryKey,
   recurringTasksQueryKey,
 } from '@/recurring/recurringQueryKeys';
+import { getRecurringTasks } from '@/recurring/recurringTasksApi';
 import { shouldShowRecurringPremiumPreview } from '@/recurring/recurringPremiumGate';
 import { useSubscriptionAccess } from '@/subscription/useSubscriptionAccess';
 import { isApiPremiumRequiredError, shouldRetryApiQuery } from '@/utils/apiError';
@@ -84,7 +85,7 @@ export default function ProgressScreen({ onOpenSubscription }: ProgressScreenPro
 
   const tasksQuery = useQuery({
     queryKey: recurringTasksQueryKey(accessToken),
-    queryFn: () => authApi.getRecurringTasks(),
+    queryFn: () => getRecurringTasks(),
     enabled: !!accessToken && hasPremiumAccess,
     retry: shouldRetryApiQuery,
   });

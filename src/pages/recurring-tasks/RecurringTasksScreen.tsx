@@ -18,6 +18,11 @@ import {
 } from '@/api/generated';
 import { authApi } from '@/api/authClient';
 import { useAuth } from '@/auth/AuthContext';
+import {
+  deleteRecurringTask,
+  getRecurringTasks,
+  updateRecurringTask,
+} from '@/recurring/recurringTasksApi';
 import { useLanguage } from '@/i18n/LanguageProvider';
 import AppBrandHeader from '@/components/AppBrandHeader';
 import AllTasksCompleteCelebration from '@/pages/recurring-tasks/AllTasksCompleteCelebration';
@@ -119,7 +124,7 @@ export default function RecurringTasksScreen({
 
   const tasksQuery = useQuery({
     queryKey: recurringTasksQueryKey(accessToken),
-    queryFn: () => authApi.getRecurringTasks(),
+    queryFn: () => getRecurringTasks(),
     enabled: !!accessToken && hasPremiumAccess,
     retry: shouldRetryApiQuery,
   });
@@ -197,10 +202,7 @@ export default function RecurringTasksScreen({
     getNextStatus: getNextRecurringToggleStatus,
     updateStatusOnServer: async (taskId, status) => {
       try {
-        return await authApi.updateRecurringTask({
-          recurringTaskId: taskId,
-          updateRecurringTaskRequest: { status },
-        });
+        return await updateRecurringTask(taskId, { status });
       } catch (error) {
         await handleDailyResetRequired({
           error,
@@ -222,7 +224,7 @@ export default function RecurringTasksScreen({
 
   const deleteTaskMutation = useMutation({
     mutationFn: (recurringTaskId: string) =>
-      authApi.deleteRecurringTask({ recurringTaskId }),
+      deleteRecurringTask(recurringTaskId),
     onMutate: () => {
       setDeleteErrorKind(null);
     },

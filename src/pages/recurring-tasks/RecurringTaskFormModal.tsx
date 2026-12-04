@@ -16,8 +16,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RecurringTaskStatus, type RecurringTask } from '@/api/generated';
-import { authApi } from '@/api/authClient';
 import { useAuth } from '@/auth/AuthContext';
+import {
+  createRecurringTask,
+  getRecurringTask,
+  updateRecurringTask,
+} from '@/recurring/recurringTasksApi';
 import { useLanguage } from '@/i18n/LanguageProvider';
 import { DAILY_STATUS_COLUMNS } from '@/pages/recurring-tasks/recurringBoardConfig';
 import RecurringTaskNotificationField from '@/pages/recurring-tasks/RecurringTaskNotificationField';
@@ -127,7 +131,7 @@ export default function RecurringTaskFormModal({
 
   const taskQuery = useQuery({
     queryKey: recurringTaskQueryKey(boundTaskId ?? ''),
-    queryFn: () => authApi.getRecurringTask({ recurringTaskId: boundTaskId! }),
+    queryFn: () => getRecurringTask(boundTaskId!),
     enabled: isEdit && !!boundTaskId,
     retry: shouldRetryApiQuery,
     staleTime: 0,
@@ -262,12 +266,9 @@ export default function RecurringTaskFormModal({
         };
 
         // Railway first. Android only when switch/time changed (and must succeed).
-        saved = await authApi.updateRecurringTask({
-          recurringTaskId: boundTaskId,
-          updateRecurringTaskRequest: {
-            ...payload,
-            status: current.status,
-          },
+        saved = await updateRecurringTask(boundTaskId, {
+          ...payload,
+          status: current.status,
         });
 
         if (reminderScheduleChanged) {
@@ -280,18 +281,13 @@ export default function RecurringTaskFormModal({
           scheduleBaselineRef.current = scheduleAfter;
         }
       } else {
-        const created = await authApi.createRecurringTask({
-          createRecurringTaskRequest: payload,
-        });
+        const created = await createRecurringTask(payload);
 
         saved =
           current.status !== RecurringTaskStatus.Todo
-            ? await authApi.updateRecurringTask({
-                recurringTaskId: created.id,
-                updateRecurringTaskRequest: {
-                  status: current.status,
-                  ...notificationFields,
-                },
+            ? await updateRecurringTask(created.id, {
+                status: current.status,
+                ...notificationFields,
               })
             : created;
 

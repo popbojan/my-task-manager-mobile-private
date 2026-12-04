@@ -19,9 +19,9 @@ export type DeviceRequestHeaders = {
 };
 
 /**
- * Full device headers for Auth OTP and Preferences PATCH.
- * Sends all known metadata; omits unknown optionals (no nulls).
- * ANDROID always includes model (required with device headers).
+ * Full device headers for Auth OTP, Preferences PATCH, and recurring-task
+ * endpoints. Sends all known metadata; omits unknown optionals (no nulls).
+ * No browser headers on mobile. ANDROID always includes model.
  */
 export async function getAuthDeviceHeaders(): Promise<DeviceRequestHeaders> {
   const xDeviceId = await getOrCreateDeviceId();
@@ -41,6 +41,14 @@ export async function getAuthDeviceHeaders(): Promise<DeviceRequestHeaders> {
 
 /** Same payload as auth — Preferences upserts the device from these headers. */
 export async function getPreferencesDeviceHeaders(): Promise<DeviceRequestHeaders> {
+  return getAuthDeviceHeaders();
+}
+
+/**
+ * Recurring-task GET/POST/PATCH/DELETE — same header rules as preferences.
+ * Writes may upsert the device; GETs only supply device context for reminders.
+ */
+export async function getRecurringTaskDeviceHeaders(): Promise<DeviceRequestHeaders> {
   return getAuthDeviceHeaders();
 }
 

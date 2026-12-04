@@ -1,6 +1,7 @@
 
 # UpdateRecurringTaskRequest
 
+Partial update. Omitted notificationEnabled and notificationTime leave the current device\'s reminder settings unchanged. When sent, reminder fields apply only to this task on the current device. Shared fields remain cross-device. notificationEnabled and notificationTime stay directly on the request; clients need not know any separate storage. 
 
 ## Properties
 

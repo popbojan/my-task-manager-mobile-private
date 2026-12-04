@@ -3,6 +3,7 @@ apis/index.ts
 docs/AccountDeletionBlockedError.md
 docs/AccountDeletionBlockingSubscription.md
 docs/CheckoutSession.md
+docs/CreateRecurringTask409Response.md
 docs/CreateRecurringTaskRequest.md
 docs/CreateTaskRequest.md
 docs/CustomerPortalSession.md
@@ -49,6 +50,7 @@ index.ts
 models/AccountDeletionBlockedError.ts
 models/AccountDeletionBlockingSubscription.ts
 models/CheckoutSession.ts
+models/CreateRecurringTask409Response.ts
 models/CreateRecurringTaskRequest.ts
 models/CreateTaskRequest.ts
 models/CustomerPortalSession.ts

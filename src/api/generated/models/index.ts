@@ -3,6 +3,7 @@
 export * from './AccountDeletionBlockedError';
 export * from './AccountDeletionBlockingSubscription';
 export * from './CheckoutSession';
+export * from './CreateRecurringTask409Response';
 export * from './CreateRecurringTaskRequest';
 export * from './CreateTaskRequest';
 export * from './CustomerPortalSession';

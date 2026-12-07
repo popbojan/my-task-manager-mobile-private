@@ -10,7 +10,9 @@ Name | Type
 `id` | string
 `userId` | string
 `deviceId` | string
+`platform` | [DevicePlatform](DevicePlatform.md)
 `reminderType` | string
+`command` | [ReminderCommand](ReminderCommand.md)
 `taskId` | string
 `notificationId` | string
 `revision` | number
@@ -25,7 +27,9 @@ const example = {
   "id": outbox-123,
   "userId": user-123,
   "deviceId": device-123,
+  "platform": null,
   "reminderType": null,
+  "command": null,
   "taskId": task-123,
   "notificationId": recurring-reminder-task-123,
   "revision": 1,

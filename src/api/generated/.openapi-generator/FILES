@@ -2,6 +2,8 @@ apis/DefaultApi.ts
 apis/index.ts
 docs/AccountDeletionBlockedError.md
 docs/AccountDeletionBlockingSubscription.md
+docs/AckReminderCommandOutbox409Response.md
+docs/AckReminderCommandOutboxRequest.md
 docs/CheckoutSession.md
 docs/CreateRecurringTask409Response.md
 docs/CreateRecurringTaskRequest.md
@@ -23,11 +25,13 @@ docs/LoginRequest.md
 docs/LoginResponse.md
 docs/MasteryLevel.md
 docs/OTPRequest.md
+docs/OutboxRevisionMismatchError.md
 docs/PutHistoryNoteRequest.md
 docs/RecurringTask.md
 docs/RecurringTaskProgress.md
 docs/RecurringTaskReminderCommandOutboxItem.md
 docs/RecurringTaskStatus.md
+docs/ReminderCommand.md
 docs/ReminderCommandOutboxItem.md
 docs/ReminderType.md
 docs/RequestOtp200Response.md
@@ -49,6 +53,8 @@ docs/UserPreferencesResponse.md
 index.ts
 models/AccountDeletionBlockedError.ts
 models/AccountDeletionBlockingSubscription.ts
+models/AckReminderCommandOutbox409Response.ts
+models/AckReminderCommandOutboxRequest.ts
 models/CheckoutSession.ts
 models/CreateRecurringTask409Response.ts
 models/CreateRecurringTaskRequest.ts
@@ -69,11 +75,13 @@ models/LoginRequest.ts
 models/LoginResponse.ts
 models/MasteryLevel.ts
 models/OTPRequest.ts
+models/OutboxRevisionMismatchError.ts
 models/PutHistoryNoteRequest.ts
 models/RecurringTask.ts
 models/RecurringTaskProgress.ts
 models/RecurringTaskReminderCommandOutboxItem.ts
 models/RecurringTaskStatus.ts
+models/ReminderCommand.ts
 models/ReminderCommandOutboxItem.ts
 models/ReminderType.ts
 models/RequestOtp200Response.ts

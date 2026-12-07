@@ -4,6 +4,7 @@ All URIs are relative to *http://localhost*
 
 | Method | HTTP request | Description |
 |------------- | ------------- | -------------|
+| [**ackReminderCommandOutbox**](DefaultApi.md#ackremindercommandoutboxoperation) | **POST** /reminder-command-outbox/{id}/ack | Acknowledge a reminder command outbox entry |
 | [**createCheckoutSession**](DefaultApi.md#createcheckoutsession) | **POST** /subscriptions/checkout-session | Create a Stripe Checkout session |
 | [**createCustomerPortalSession**](DefaultApi.md#createcustomerportalsession) | **POST** /subscriptions/customer-portal | Create a Stripe Customer Portal session |
 | [**createRecurringTask**](DefaultApi.md#createrecurringtaskoperation) | **POST** /recurring-tasks | Create a new recurring task |
@@ -32,6 +33,91 @@ All URIs are relative to *http://localhost*
 | [**updateTask**](DefaultApi.md#updatetaskoperation) | **PATCH** /tasks/{taskId} | Update a task |
 | [**updateUserPreferences**](DefaultApi.md#updateuserpreferencesoperation) | **PATCH** /users/me/preferences | Update current user\&#39;s preferences |
 
+
+
+## ackReminderCommandOutbox
+
+> ackReminderCommandOutbox(id, xDeviceId, xDevicePlatform, ackReminderCommandOutboxRequest)
+
+Acknowledge a reminder command outbox entry
+
+Confirms a reminder-command outbox entry for the authenticated user and the device from X-Device-Id / X-Device-Platform after successful local execution. Removes the entry only when body.revision matches. On local failure the client must not call this endpoint; the entry stays open. Already removed entries return 204. 
+
+### Example
+
+```ts
+import {
+  Configuration,
+  DefaultApi,
+} from '';
+import type { AckReminderCommandOutboxOperationRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const config = new Configuration({ 
+    // Configure HTTP bearer authorization: bearerAuth
+    accessToken: "YOUR BEARER TOKEN",
+  });
+  const api = new DefaultApi(config);
+
+  const body = {
+    // string | Outbox entry id.
+    id: id_example,
+    // string | Client-generated durable device identifier. Required on GET /reminder-command-outbox and POST /reminder-command-outbox/{id}/ack together with X-Device-Platform. Scopes the operation to this device; on GET, unknown or unassigned values yield an empty list. 
+    xDeviceId: 6f1d2c3a-8b4e-4f91-9c0a-1e2d3f4a5b6c,
+    // DevicePlatform | Client platform. Required on GET /reminder-command-outbox and POST /reminder-command-outbox/{id}/ack. Must match the stored UserDevice platform for (userId, deviceId) when the device exists (409 DEVICE_PLATFORM_MISMATCH otherwise). 
+    xDevicePlatform: ANDROID,
+    // AckReminderCommandOutboxRequest
+    ackReminderCommandOutboxRequest: {"revision":1},
+  } satisfies AckReminderCommandOutboxOperationRequest;
+
+  try {
+    const data = await api.ackReminderCommandOutbox(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **id** | `string` | Outbox entry id. | [Defaults to `undefined`] |
+| **xDeviceId** | `string` | Client-generated durable device identifier. Required on GET /reminder-command-outbox and POST /reminder-command-outbox/{id}/ack together with X-Device-Platform. Scopes the operation to this device; on GET, unknown or unassigned values yield an empty list.  | [Defaults to `undefined`] |
+| **xDevicePlatform** | `DevicePlatform` | Client platform. Required on GET /reminder-command-outbox and POST /reminder-command-outbox/{id}/ack. Must match the stored UserDevice platform for (userId, deviceId) when the device exists (409 DEVICE_PLATFORM_MISMATCH otherwise).  | [Defaults to `undefined`] [Enum: WEB, ANDROID, IOS] |
+| **ackReminderCommandOutboxRequest** | [AckReminderCommandOutboxRequest](AckReminderCommandOutboxRequest.md) |  | |
+
+### Return type
+
+`void` (Empty response body)
+
+### Authorization
+
+[bearerAuth](../README.md#bearerAuth)
+
+### HTTP request headers
+
+- **Content-Type**: `application/json`
+- **Accept**: `application/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **204** | Entry acknowledged and removed, or already absent for this user and device.  |  -  |
+| **400** | Bad Request — missing/invalid device headers, missing body, or invalid revision.  |  -  |
+| **401** | Unauthorized — missing or invalid bearer authentication. |  -  |
+| **404** | Outbox entry not found for this user and device (id exists only for another device, or is not owned by the user).  |  -  |
+| **409** | DEVICE_PLATFORM_MISMATCH when the stored platform differs, or OUTBOX_REVISION_MISMATCH when body.revision is stale; the newer entry remains.  |  -  |
+| **500** | Internal Server Error |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
 
 
 ## createCheckoutSession
@@ -1198,11 +1284,11 @@ example().catch(console.error);
 
 ## getReminderCommandOutbox
 
-> Array&lt;ReminderCommandOutboxItem&gt; getReminderCommandOutbox(xDeviceId)
+> Array&lt;ReminderCommandOutboxItem&gt; getReminderCommandOutbox(xDeviceId, xDevicePlatform)
 
 List open reminder command outbox entries for the current device
 
-Returns open reminder-command outbox entries for the authenticated user and the device identified by X-Device-Id. Without entries, returns []. The request does not modify any entries. An unknown or unassigned X-Device-Id for this user also returns 200 with []. 
+Returns open reminder-command outbox entries for the authenticated user and the device identified by X-Device-Id and X-Device-Platform. Does not modify entries. Unknown or unassigned device id returns 200 with []. 
 
 ### Example
 
@@ -1222,8 +1308,10 @@ async function example() {
   const api = new DefaultApi(config);
 
   const body = {
-    // string | Client-generated durable device identifier. Required on GET /reminder-command-outbox. Scopes the response to this device; unknown or unassigned values yield an empty list. 
+    // string | Client-generated durable device identifier. Required on GET /reminder-command-outbox and POST /reminder-command-outbox/{id}/ack together with X-Device-Platform. Scopes the operation to this device; on GET, unknown or unassigned values yield an empty list. 
     xDeviceId: 6f1d2c3a-8b4e-4f91-9c0a-1e2d3f4a5b6c,
+    // DevicePlatform | Client platform. Required on GET /reminder-command-outbox and POST /reminder-command-outbox/{id}/ack. Must match the stored UserDevice platform for (userId, deviceId) when the device exists (409 DEVICE_PLATFORM_MISMATCH otherwise). 
+    xDevicePlatform: ANDROID,
   } satisfies GetReminderCommandOutboxRequest;
 
   try {
@@ -1243,7 +1331,8 @@ example().catch(console.error);
 
 | Name | Type | Description  | Notes |
 |------------- | ------------- | ------------- | -------------|
-| **xDeviceId** | `string` | Client-generated durable device identifier. Required on GET /reminder-command-outbox. Scopes the response to this device; unknown or unassigned values yield an empty list.  | [Defaults to `undefined`] |
+| **xDeviceId** | `string` | Client-generated durable device identifier. Required on GET /reminder-command-outbox and POST /reminder-command-outbox/{id}/ack together with X-Device-Platform. Scopes the operation to this device; on GET, unknown or unassigned values yield an empty list.  | [Defaults to `undefined`] |
+| **xDevicePlatform** | `DevicePlatform` | Client platform. Required on GET /reminder-command-outbox and POST /reminder-command-outbox/{id}/ack. Must match the stored UserDevice platform for (userId, deviceId) when the device exists (409 DEVICE_PLATFORM_MISMATCH otherwise).  | [Defaults to `undefined`] [Enum: WEB, ANDROID, IOS] |
 
 ### Return type
 
@@ -1263,8 +1352,9 @@ example().catch(console.error);
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 | **200** | Open outbox entries for this user and device. Empty array when none exist, or when X-Device-Id is unknown or not assigned to this user.  |  -  |
-| **400** | Bad Request — missing or blank X-Device-Id.  |  -  |
+| **400** | Bad Request — missing or blank X-Device-Id or X-Device-Platform, or invalid platform.  |  -  |
 | **401** | Unauthorized — missing or invalid bearer authentication. |  -  |
+| **409** | Stored device platform differs from X-Device-Platform. |  -  |
 | **500** | Internal Server Error |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)

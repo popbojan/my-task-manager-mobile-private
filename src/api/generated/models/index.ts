@@ -2,6 +2,8 @@
 /* eslint-disable */
 export * from './AccountDeletionBlockedError';
 export * from './AccountDeletionBlockingSubscription';
+export * from './AckReminderCommandOutbox409Response';
+export * from './AckReminderCommandOutboxRequest';
 export * from './CheckoutSession';
 export * from './CreateRecurringTask409Response';
 export * from './CreateRecurringTaskRequest';
@@ -22,11 +24,13 @@ export * from './LoginRequest';
 export * from './LoginResponse';
 export * from './MasteryLevel';
 export * from './OTPRequest';
+export * from './OutboxRevisionMismatchError';
 export * from './PutHistoryNoteRequest';
 export * from './RecurringTask';
 export * from './RecurringTaskProgress';
 export * from './RecurringTaskReminderCommandOutboxItem';
 export * from './RecurringTaskStatus';
+export * from './ReminderCommand';
 export * from './ReminderCommandOutboxItem';
 export * from './ReminderType';
 export * from './RequestOtp200Response';

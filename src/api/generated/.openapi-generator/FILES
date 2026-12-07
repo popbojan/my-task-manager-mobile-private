@@ -45,11 +45,13 @@ docs/TaskPriority.md
 docs/TaskStatus.md
 docs/UpdateRecurringTaskRequest.md
 docs/UpdateTaskRequest.md
+docs/UpdateUserPreferences400Response.md
 docs/UpdateUserPreferences409Response.md
 docs/UpdateUserPreferencesRequest.md
 docs/User.md
 docs/UserDevice.md
 docs/UserPreferencesResponse.md
+docs/WebRemindersNotSupportedError.md
 index.ts
 models/AccountDeletionBlockedError.ts
 models/AccountDeletionBlockingSubscription.ts
@@ -95,10 +97,12 @@ models/TaskPriority.ts
 models/TaskStatus.ts
 models/UpdateRecurringTaskRequest.ts
 models/UpdateTaskRequest.ts
+models/UpdateUserPreferences400Response.ts
 models/UpdateUserPreferences409Response.ts
 models/UpdateUserPreferencesRequest.ts
 models/User.ts
 models/UserDevice.ts
 models/UserPreferencesResponse.ts
+models/WebRemindersNotSupportedError.ts
 models/index.ts
 runtime.ts

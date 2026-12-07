@@ -1,7 +1,7 @@
 
 # DevicePlatform
 
-Client platform for a registered UserDevice.
+Client platform for a registered UserDevice. WEB remains valid for device registration and management but does not support reminders (daily_review or recurring_task). Reminder-command outbox entries are never created for WEB target devices. 
 
 ## Properties
 

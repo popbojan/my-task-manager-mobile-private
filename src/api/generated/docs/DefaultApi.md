@@ -41,7 +41,7 @@ All URIs are relative to *http://localhost*
 
 Acknowledge a reminder command outbox entry
 
-Confirms a reminder-command outbox entry for the authenticated user and the device from X-Device-Id / X-Device-Platform after successful local execution. Removes the entry only when body.revision matches. On local failure the client must not call this endpoint; the entry stays open. Already removed entries return 204. 
+Confirms a reminder-command outbox entry for the authenticated user and the device from X-Device-Id / X-Device-Platform after successful local execution. For upsert, apply current task/device settings locally; for cancel, remove by notificationId. Removes the entry only when body.revision matches the open entry. A stale revision must not remove a newer open entry (409 OUTBOX_REVISION_MISMATCH). On local failure the client must not call this endpoint; the entry stays open. Already removed entries return 204. 
 
 ### Example
 
@@ -65,7 +65,7 @@ async function example() {
     id: id_example,
     // string | Client-generated durable device identifier. Required on GET /reminder-command-outbox and POST /reminder-command-outbox/{id}/ack together with X-Device-Platform. Scopes the operation to this device; on GET, unknown or unassigned values yield an empty list. 
     xDeviceId: 6f1d2c3a-8b4e-4f91-9c0a-1e2d3f4a5b6c,
-    // DevicePlatform | Client platform. Required on GET /reminder-command-outbox and POST /reminder-command-outbox/{id}/ack. Must match the stored UserDevice platform for (userId, deviceId) when the device exists (409 DEVICE_PLATFORM_MISMATCH otherwise). 
+    // DevicePlatform | Client platform. Required on GET /reminder-command-outbox and POST /reminder-command-outbox/{id}/ack. Must match the stored UserDevice platform for (userId, deviceId) when the device exists (409 DEVICE_PLATFORM_MISMATCH otherwise). WEB is allowed; GET then returns [] because outbox jobs are never created for WEB targets. 
     xDevicePlatform: ANDROID,
     // AckReminderCommandOutboxRequest
     ackReminderCommandOutboxRequest: {"revision":1},
@@ -90,7 +90,7 @@ example().catch(console.error);
 |------------- | ------------- | ------------- | -------------|
 | **id** | `string` | Outbox entry id. | [Defaults to `undefined`] |
 | **xDeviceId** | `string` | Client-generated durable device identifier. Required on GET /reminder-command-outbox and POST /reminder-command-outbox/{id}/ack together with X-Device-Platform. Scopes the operation to this device; on GET, unknown or unassigned values yield an empty list.  | [Defaults to `undefined`] |
-| **xDevicePlatform** | `DevicePlatform` | Client platform. Required on GET /reminder-command-outbox and POST /reminder-command-outbox/{id}/ack. Must match the stored UserDevice platform for (userId, deviceId) when the device exists (409 DEVICE_PLATFORM_MISMATCH otherwise).  | [Defaults to `undefined`] [Enum: WEB, ANDROID, IOS] |
+| **xDevicePlatform** | `DevicePlatform` | Client platform. Required on GET /reminder-command-outbox and POST /reminder-command-outbox/{id}/ack. Must match the stored UserDevice platform for (userId, deviceId) when the device exists (409 DEVICE_PLATFORM_MISMATCH otherwise). WEB is allowed; GET then returns [] because outbox jobs are never created for WEB targets.  | [Defaults to `undefined`] [Enum: WEB, ANDROID, IOS] |
 | **ackReminderCommandOutboxRequest** | [AckReminderCommandOutboxRequest](AckReminderCommandOutboxRequest.md) |  | |
 
 ### Return type
@@ -255,7 +255,7 @@ This endpoint does not need any parameter.
 
 Create a new recurring task
 
-Creates a new daily recurring task. Device-header rules match PATCH /users/me/preferences: X-Device-Id and X-Device-Platform are required; X-Device-Model is required for ANDROID/IOS and optional for WEB; other device metadata may be sent when known (omit unknowns). A missing device for (userId, deviceId) is created; an existing device is updated per metadata rules (omitted optionals do not overwrite). Device change and task creation are atomic. Reminder settings in the body apply only to this task on the current device; shared task data is cross-device. 
+Creates a new daily recurring task. Device-header rules match PATCH /users/me/preferences: X-Device-Id and X-Device-Platform are required; X-Device-Model is required for ANDROID/IOS and optional for WEB; other device metadata may be sent when known (omit unknowns). A missing device for (userId, deviceId) is created; an existing device is updated per metadata rules (omitted optionals do not overwrite). Device change and task creation are atomic. Reminder settings in the body apply only to this task on the current device; shared task data is cross-device. Creating with reminder enabled queues upsert for that device when its platform is ANDROID or IOS (ReminderCommandOutboxItem); WEB targets never receive outbox entries. WEB does not support reminders: notificationEnabled true or a non-empty notificationTime yields 400 WEB_REMINDERS_NOT_SUPPORTED and rejects the entire request with no partial changes. Omitted reminder fields, false, and null remain allowed. WEB responses return notificationEnabled false and notificationTime null. 
 
 ### Example
 
@@ -343,7 +343,7 @@ example().catch(console.error);
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 | **201** | Recurring task created |  -  |
-| **400** | Bad Request (e.g. invalid body, missing X-Device-Id or X-Device-Platform, ANDROID/IOS without X-Device-Model, or invalid device header value).  |  -  |
+| **400** | Bad Request (e.g. invalid body, missing X-Device-Id or X-Device-Platform, ANDROID/IOS without X-Device-Model, or invalid device header value), or WEB_REMINDERS_NOT_SUPPORTED when WEB sends notificationEnabled true or a non-empty notificationTime.  |  -  |
 | **401** | Unauthorized |  -  |
 | **403** | Forbidden |  -  |
 | **409** | Conflict on a recurring-task write (POST /recurring-tasks, PATCH|DELETE /recurring-tasks/{id}). Either a device conflict (DEVICE_PLATFORM_MISMATCH or DEVICE_MODEL_MISMATCH; same rules as AuthDeviceConflict) or DAILY_RESET_REQUIRED (same rules as DailyResetConflict). No device or task changes are applied.  |  -  |
@@ -571,7 +571,7 @@ example().catch(console.error);
 
 Delete a recurring task
 
-Deletes the recurring task and its reminder settings for every device. UserDevice rows themselves remain; a missing calling device is created per the existing device-header rules (same as PATCH /users/me/preferences). Device change and task deletion are atomic; on conflict or error, no changes are applied. Local notification removal for all affected devices is queued via the reminder-command outbox. A successful DELETE response confirms backend deletion, not that Android/iOS has already removed the local notifications. 
+Deletes the recurring task and its reminder settings for every device. UserDevice rows themselves remain; a missing calling device is created per the existing device-header rules (same as PATCH /users/me/preferences). Device change and task deletion are atomic; on conflict or error, no changes are applied. cancel is queued for every ANDROID/IOS device that had a reminder for this task (not WEB); open outbox entries for that notificationId are considered and identifiers needed for cancel remain after the task is deleted (ReminderCommandOutboxItem). A successful DELETE response confirms backend deletion, not that Android/iOS has already removed the local notifications. 
 
 ### Example
 
@@ -1021,7 +1021,7 @@ No authorization required
 
 Get a single recurring task
 
-Returns one recurring task owned by the authenticated user (e.g. when opening the edit sheet). Requires the same device context headers as GET /recurring-tasks. notificationEnabled and notificationTime are for this task on the current device only; when no reminder is configured for that device, notificationEnabled is false and notificationTime is null. Does not create or update devices. If a daily reset is due but has not yet run, the backend always performs a manual reset before returning the current day\&#39;s state for this task. 
+Returns one recurring task owned by the authenticated user (e.g. when opening the edit sheet). Requires the same device context headers as GET /recurring-tasks. notificationEnabled and notificationTime are for this task on the current device only; when no reminder is configured for that device, or when the device platform is WEB, notificationEnabled is false and notificationTime is null. Does not create or update devices. If a daily reset is due but has not yet run, the backend always performs a manual reset before returning the current day\&#39;s state for this task. 
 
 ### Example
 
@@ -1189,7 +1189,7 @@ This endpoint does not need any parameter.
 
 Get recurring tasks for the authenticated user
 
-Returns all recurring tasks owned by the authenticated user. Requires device context via X-Device-Id and X-Device-Platform (same validation as preferences: X-Device-Model required for ANDROID/IOS, optional for WEB). Each task\&#39;s notificationEnabled and notificationTime reflect the reminder for this task on the current device only; when no reminder is configured for that device, notificationEnabled is false and notificationTime is null. Shared task fields are cross-device. This endpoint does not create or update devices. If a daily reset is due but has not yet run, the backend always performs a manual reset before returning the current day\&#39;s state. 
+Returns all recurring tasks owned by the authenticated user. Requires device context via X-Device-Id and X-Device-Platform (same validation as preferences: X-Device-Model required for ANDROID/IOS, optional for WEB). Each task\&#39;s notificationEnabled and notificationTime reflect the reminder for this task on the current device only; when no reminder is configured for that device, or when the device platform is WEB, notificationEnabled is false and notificationTime is null. Shared task fields are cross-device. This endpoint does not create or update devices. If a daily reset is due but has not yet run, the backend always performs a manual reset before returning the current day\&#39;s state. 
 
 ### Example
 
@@ -1288,7 +1288,7 @@ example().catch(console.error);
 
 List open reminder command outbox entries for the current device
 
-Returns open reminder-command outbox entries for the authenticated user and the device identified by X-Device-Id and X-Device-Platform. Does not modify entries. Unknown or unassigned device id returns 200 with []. 
+Returns open reminder-command outbox entries for the authenticated user and the device identified by X-Device-Id and X-Device-Platform. At most one open entry exists per (userId, deviceId, notificationId); see ReminderCommandOutboxItem for production rules. Does not modify entries. Unknown or unassigned device id returns 200 with []. A valid WEB device also returns 200 with [] (no outbox jobs are created for WEB targets). Auth and platform checks are unchanged. 
 
 ### Example
 
@@ -1310,7 +1310,7 @@ async function example() {
   const body = {
     // string | Client-generated durable device identifier. Required on GET /reminder-command-outbox and POST /reminder-command-outbox/{id}/ack together with X-Device-Platform. Scopes the operation to this device; on GET, unknown or unassigned values yield an empty list. 
     xDeviceId: 6f1d2c3a-8b4e-4f91-9c0a-1e2d3f4a5b6c,
-    // DevicePlatform | Client platform. Required on GET /reminder-command-outbox and POST /reminder-command-outbox/{id}/ack. Must match the stored UserDevice platform for (userId, deviceId) when the device exists (409 DEVICE_PLATFORM_MISMATCH otherwise). 
+    // DevicePlatform | Client platform. Required on GET /reminder-command-outbox and POST /reminder-command-outbox/{id}/ack. Must match the stored UserDevice platform for (userId, deviceId) when the device exists (409 DEVICE_PLATFORM_MISMATCH otherwise). WEB is allowed; GET then returns [] because outbox jobs are never created for WEB targets. 
     xDevicePlatform: ANDROID,
   } satisfies GetReminderCommandOutboxRequest;
 
@@ -1332,7 +1332,7 @@ example().catch(console.error);
 | Name | Type | Description  | Notes |
 |------------- | ------------- | ------------- | -------------|
 | **xDeviceId** | `string` | Client-generated durable device identifier. Required on GET /reminder-command-outbox and POST /reminder-command-outbox/{id}/ack together with X-Device-Platform. Scopes the operation to this device; on GET, unknown or unassigned values yield an empty list.  | [Defaults to `undefined`] |
-| **xDevicePlatform** | `DevicePlatform` | Client platform. Required on GET /reminder-command-outbox and POST /reminder-command-outbox/{id}/ack. Must match the stored UserDevice platform for (userId, deviceId) when the device exists (409 DEVICE_PLATFORM_MISMATCH otherwise).  | [Defaults to `undefined`] [Enum: WEB, ANDROID, IOS] |
+| **xDevicePlatform** | `DevicePlatform` | Client platform. Required on GET /reminder-command-outbox and POST /reminder-command-outbox/{id}/ack. Must match the stored UserDevice platform for (userId, deviceId) when the device exists (409 DEVICE_PLATFORM_MISMATCH otherwise). WEB is allowed; GET then returns [] because outbox jobs are never created for WEB targets.  | [Defaults to `undefined`] [Enum: WEB, ANDROID, IOS] |
 
 ### Return type
 
@@ -1351,7 +1351,7 @@ example().catch(console.error);
 ### HTTP response details
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
-| **200** | Open outbox entries for this user and device. Empty array when none exist, or when X-Device-Id is unknown or not assigned to this user.  |  -  |
+| **200** | Open outbox entries for this user and device. Empty array when none exist, when X-Device-Id is unknown or not assigned to this user, or when the device platform is WEB.  |  -  |
 | **400** | Bad Request — missing or blank X-Device-Id or X-Device-Platform, or invalid platform.  |  -  |
 | **401** | Unauthorized — missing or invalid bearer authentication. |  -  |
 | **409** | Stored device platform differs from X-Device-Platform. |  -  |
@@ -1957,7 +1957,7 @@ No authorization required
 
 Update a recurring task
 
-Updates title, description, status, or per-device notification settings of a recurring task. Device-header rules match PATCH /users/me/preferences (required id/platform; model required for ANDROID/IOS; other metadata when known). A missing device is created; an existing device is updated per metadata rules. Device change and task update are atomic. Omitted notificationEnabled and notificationTime leave the current device\&#39;s reminder settings unchanged; when sent, changes apply only to this task on the current device. Shared task data remains cross-device. notificationEnabled and notificationTime stay directly on the task request and response; clients need not know any separate storage. 
+Updates title, description, status, or per-device notification settings of a recurring task. Device-header rules match PATCH /users/me/preferences (required id/platform; model required for ANDROID/IOS; other metadata when known). A missing device is created; an existing device is updated per metadata rules. Device change and task update are atomic. Omitted notificationEnabled and notificationTime leave the current device\&#39;s reminder settings unchanged; when sent, changes apply only to this task on the current device. Shared task data remains cross-device. notificationEnabled and notificationTime stay directly on the task request and response; clients need not know any separate storage. Outbox production follows ReminderCommandOutboxItem for ANDROID/IOS target devices: enabling or changing an active reminder (including time or used notification content) → upsert; disabling → cancel; time-only change while disabled → no upsert. WEB targets never receive outbox entries; a WEB request may still enqueue jobs for other ANDROID/IOS devices when applicable. WEB does not support reminders: notificationEnabled true or a non-empty notificationTime yields 400 WEB_REMINDERS_NOT_SUPPORTED and rejects the entire request with no partial changes. Omitted reminder fields, false, and null remain allowed. 
 
 ### Example
 
@@ -2048,7 +2048,7 @@ example().catch(console.error);
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 | **200** | Recurring task updated |  -  |
-| **400** | Bad Request (e.g. invalid body, missing X-Device-Id or X-Device-Platform, ANDROID/IOS without X-Device-Model, or invalid device header value).  |  -  |
+| **400** | Bad Request (e.g. invalid body, missing X-Device-Id or X-Device-Platform, ANDROID/IOS without X-Device-Model, or invalid device header value), or WEB_REMINDERS_NOT_SUPPORTED when WEB sends notificationEnabled true or a non-empty notificationTime.  |  -  |
 | **401** | Unauthorized |  -  |
 | **403** | Forbidden |  -  |
 | **404** | Recurring task not found |  -  |
@@ -2139,7 +2139,7 @@ example().catch(console.error);
 
 Update current user\&#39;s preferences
 
-Updates preferences for the authenticated user. Requires a non-empty JSON body with at least one supported preference field (missing body, null, and {} are rejected). X-Device-Id and X-Device-Platform are required on every call. X-Device-Model is formally optional but required for ANDROID and IOS (400 if missing); for WEB it remains optional. All other device headers may be sent when known; clients omit unknown optional values rather than sending null. The device for (userId, deviceId) is created or updated and all transmitted device information from the headers is stored. Omitted optional headers do not overwrite stored values. Body notificationEnabled and notificationTime update UserDevice.notificationsEnabled and UserDevice.notificationTime. Language, timezone, and onboarding fields remain on the user and do not require UserDevice creation by themselves. Device create/update and all preference changes run in the same transaction: on any error, no changes are applied. Device app version is sent only via X-App-Version. Platform and model conflicts yield 409 DEVICE_PLATFORM_MISMATCH or DEVICE_MODEL_MISMATCH with no changes. Clients call this endpoint when language, timezone, device metadata, or versions changed; when completing or skipping onboarding or the personal intro; or on explicit profile/notification changes — not on every start or foreground return. Onboarding and personal-intro timestamps are sent only for that event. Unchanged values may still be sent. User and UserPreferencesResponse no longer include user-level notificationEnabled, notificationTime, or mobileAppVersion; per-device reminder settings are returned on device. 
+Updates preferences for the authenticated user. Requires a non-empty JSON body with at least one supported preference field (missing body, null, and {} are rejected). X-Device-Id and X-Device-Platform are required on every call. X-Device-Model is formally optional but required for ANDROID and IOS (400 if missing); for WEB it remains optional. All other device headers may be sent when known; clients omit unknown optional values rather than sending null. The device for (userId, deviceId) is created or updated and all transmitted device information from the headers is stored. Omitted optional headers do not overwrite stored values. Body dailyReviewNotificationEnabled and dailyReviewNotificationTime update UserDevice.dailyReviewNotificationEnabled and UserDevice.dailyReviewNotificationTime. Language, timezone, and onboarding fields remain on the user and do not require UserDevice creation by themselves. Device create/update and all preference changes run in the same transaction: on any error, no changes are applied. Device app version is sent only via X-App-Version. Platform and model conflicts yield 409 DEVICE_PLATFORM_MISMATCH or DEVICE_MODEL_MISMATCH with no changes. Clients call this endpoint when language, timezone, device metadata, or versions changed; when completing or skipping onboarding or the personal intro; or on explicit profile/notification changes — not on every start or foreground return. Onboarding and personal-intro timestamps are sent only for that event. Unchanged values may still be sent. User and UserPreferencesResponse no longer include user-level daily-review notification fields or mobileAppVersion; per-device daily-review settings are returned on device. Reminder-command outbox production for daily_review follows ReminderCommandOutboxItem (enable/change → upsert; disable → cancel; language/timezone changes that affect active local reminders → upsert for affected ANDROID/IOS devices; WEB targets never receive outbox entries; unchanged or non-reminder data → no entry). The requesting platform may be WEB; only the target device platform matters. Domain, device, and outbox changes are atomic. WEB does not support reminders: dailyReviewNotificationEnabled true or a non-empty dailyReviewNotificationTime yields 400 WEB_REMINDERS_NOT_SUPPORTED and rejects the entire request with no partial changes. Omitted reminder fields, false, and null remain allowed. WEB responses return dailyReviewNotificationEnabled false and dailyReviewNotificationTime null on device. 
 
 ### Example
 
@@ -2227,7 +2227,7 @@ example().catch(console.error);
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 | **200** | User preferences successfully updated |  -  |
-| **400** | Bad Request (e.g. missing body, null body, empty object {}, no supported preference field, missing X-Device-Id or X-Device-Platform, ANDROID/IOS without X-Device-Model, invalid language, timezone, notificationTime, or device header value).  |  -  |
+| **400** | Bad Request (e.g. missing body, null body, empty object {}, no supported preference field, missing X-Device-Id or X-Device-Platform, ANDROID/IOS without X-Device-Model, invalid language, timezone, dailyReviewNotificationTime, or device header value), or WEB_REMINDERS_NOT_SUPPORTED when WEB sends dailyReviewNotificationEnabled true or a non-empty dailyReviewNotificationTime.  |  -  |
 | **401** | Unauthorized |  -  |
 | **409** | Device conflict for (userId, deviceId). DEVICE_PLATFORM_MISMATCH when the stored platform differs. DEVICE_MODEL_MISMATCH when both stored and submitted model are present and differ; missing model on either side does not conflict. No user or device changes are applied; on login a valid OTP is not consumed. Clients generate and persist a new installation UUID, then retry the same request once with that new X-Device-Id. Do not retry indefinitely. Used by OTP auth endpoints, PATCH /users/me/preferences, and recurring-task endpoints.  |  -  |
 | **500** | Internal Server Error |  -  |

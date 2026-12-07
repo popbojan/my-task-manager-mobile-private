@@ -1,7 +1,7 @@
 
 # RecurringTask
 
-Recurring task for the authenticated user. Shared fields (title, description, status, streak, reset timestamps) are cross-device. notificationEnabled and notificationTime remain direct fields on this response and are scoped to the requesting device from the device headers. Clients need not know any separate reminder storage. 
+Recurring task for the authenticated user. Shared fields (title, description, status, streak, reset timestamps) are cross-device. notificationEnabled and notificationTime remain direct fields on this response and are scoped to the requesting device from the device headers. For WEB, reminders are not supported: responses always use notificationEnabled false and notificationTime null. Clients need not know any separate reminder storage. 
 
 ## Properties
 

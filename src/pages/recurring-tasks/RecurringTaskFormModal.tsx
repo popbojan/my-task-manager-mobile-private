@@ -42,6 +42,7 @@ import {
   recurringTasksQueryKey,
   writeRecurringTaskToCaches,
 } from '@/recurring/recurringQueryKeys';
+import { deferReminderCommandOutboxForUi } from '@/notifications/processReminderCommandOutbox';
 import { scheduleReminderOutboxAfterChange } from '@/notifications/scheduleReminderOutboxAfterChange';
 import { recurringTheme } from '@/pages/recurring-tasks/recurringTheme';
 import { handleDailyResetRequired } from '@/recurring/dailyResetRequired';
@@ -81,6 +82,16 @@ export default function RecurringTaskFormModal({
   useEffect(() => {
     setBoundTaskId(taskId);
   }, [taskId]);
+
+  // Pause outbox only while the sheet is open — no interval (that just delayed the freeze).
+  useEffect(() => {
+    deferReminderCommandOutboxForUi(4_000);
+    return () => {
+      // After close, allow idle debounce; board taps will extend the pause again.
+      deferReminderCommandOutboxForUi(1_500);
+    };
+  }, [taskId, boundTaskId]);
+
   const isEdit = boundTaskId !== null;
 
   const listTask =

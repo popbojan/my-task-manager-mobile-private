@@ -62,6 +62,7 @@ import {
 } from '@/utils/recurringPremiumPreview';
 import { getDeviceTimezone } from '@/user/deviceTimezone';
 import { handleDailyResetRequired } from '@/recurring/dailyResetRequired';
+import { deferReminderCommandOutboxForUi } from '@/notifications/processReminderCommandOutbox';
 import { scheduleReminderOutboxAfterChange } from '@/notifications/scheduleReminderOutboxAfterChange';
 import {
   recurringTaskProgressQueryKey,
@@ -374,6 +375,7 @@ export default function RecurringTasksScreen({
       return;
     }
 
+    deferReminderCommandOutboxForUi(3_000);
     onOpenCreateTask();
   }
 
@@ -382,6 +384,7 @@ export default function RecurringTasksScreen({
       return;
     }
 
+    deferReminderCommandOutboxForUi(3_000);
     onOpenEditTask(taskId);
   }
 
@@ -415,6 +418,9 @@ export default function RecurringTasksScreen({
     if (isPremiumPreviewTask(taskId) || guardPremiumInteraction()) {
       return;
     }
+
+    // Push Notifee outbox away from this gesture — native AlarmManager would freeze taps.
+    deferReminderCommandOutboxForUi(3_000);
 
     const task =
       queryClient

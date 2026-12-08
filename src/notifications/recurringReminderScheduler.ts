@@ -310,6 +310,11 @@ export async function syncOneTaskRecurringReminder(options: {
   t: RecurringReminderTranslate;
   /** Server outbox notificationId — preferred over locally derived id. */
   notificationId?: string;
+  /**
+   * Outbox / idle path: avoid permission refresh + trigger polling so Notifee
+   * does not stall the JS bridge right after save / navigation.
+   */
+  background?: boolean;
 }): Promise<void> {
   const notifeePkg = loadNotifeePackage();
   if (!notifeePkg) {
@@ -321,6 +326,7 @@ export async function syncOneTaskRecurringReminder(options: {
   const triggerId =
     options.notificationId?.trim() ||
     reminderNotificationIdForTask(options.task.id);
+  const background = options.background === true;
 
   await cancelLegacyTimeGroupedRemindersOnce();
 
@@ -336,10 +342,10 @@ export async function syncOneTaskRecurringReminder(options: {
     return;
   }
 
-  // Fresh OS reads — stale cache would cancel task alarms while profile still fires.
+  // Foreground/explicit: refresh OS flags. Background/outbox: use cache (fast).
   const [permissionGranted, alarmGranted] = await Promise.all([
-    hasRecurringReminderPermission({ refresh: true }),
-    hasRecurringReminderAlarmPermission({ refresh: true }),
+    hasRecurringReminderPermission({ refresh: !background }),
+    hasRecurringReminderAlarmPermission({ refresh: !background }),
   ]);
   if (!permissionGranted) {
     await cancelTaskReminderIds(notifee, options.task.id);
@@ -418,9 +424,12 @@ export async function syncOneTaskRecurringReminder(options: {
     trigger,
   );
 
-  const registered = await waitForTriggerRegistered(notifee, triggerId);
-  if (!registered) {
-    throw new Error('reminder-trigger-missing');
+  // Outbox: skip polling — createTriggerNotification already returned; retry via outbox if needed.
+  if (!background) {
+    const registered = await waitForTriggerRegistered(notifee, triggerId);
+    if (!registered) {
+      throw new Error('reminder-trigger-missing');
+    }
   }
 
   lastSyncedItemFingerprintById.set(triggerId, itemFingerprint);

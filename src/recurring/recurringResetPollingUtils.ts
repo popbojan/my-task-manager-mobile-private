@@ -24,13 +24,46 @@ export type LocalTimeParts = {
   minute: number;
 };
 
+const timeZoneValidityCache = new Map<string, boolean>();
+const localPartsFormatterCache = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * Cached — Intl.DateTimeFormat construction is very expensive on Hermes/Android
+ * and used to run thousands of times per reminder (froze the JS thread).
+ */
 function isValidIanaTimeZone(timeZone: string): boolean {
+  const cached = timeZoneValidityCache.get(timeZone);
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  let valid = false;
   try {
     Intl.DateTimeFormat(undefined, { timeZone });
-    return true;
+    valid = true;
   } catch {
-    return false;
+    valid = false;
   }
+
+  timeZoneValidityCache.set(timeZone, valid);
+  return valid;
+}
+
+function getLocalPartsFormatter(safeTimeZone: string): Intl.DateTimeFormat {
+  let formatter = localPartsFormatterCache.get(safeTimeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: safeTimeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    localPartsFormatterCache.set(safeTimeZone, formatter);
+  }
+  return formatter;
 }
 
 export function resolveRecurringResetTimezone(
@@ -55,17 +88,7 @@ export function resolveRecurringResetTimezone(
 
 export function readLocalTimeParts(date: Date, timeZone: string): LocalTimeParts {
   const safeTimeZone = isValidIanaTimeZone(timeZone) ? timeZone : 'UTC';
-  const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone: safeTimeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
-
-  const parts = formatter.formatToParts(date);
+  const parts = getLocalPartsFormatter(safeTimeZone).formatToParts(date);
   const read = (type: Intl.DateTimeFormatPartTypes) =>
     Number(parts.find(part => part.type === type)?.value ?? '0');
 

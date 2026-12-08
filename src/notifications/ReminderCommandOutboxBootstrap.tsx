@@ -24,7 +24,7 @@ function readInitialAppState(): AppStateStatus {
 
 /**
  * Fetches and applies ReminderCommandOutbox after login / session restore and
- * when returning to the foreground. Never blocks UI — fire-and-forget batches.
+ * when returning to the foreground. Never blocks UI — fire-and-forget + debounce.
  */
 export default function ReminderCommandOutboxBootstrap() {
   const queryClient = useQueryClient();
@@ -33,6 +33,10 @@ export default function ReminderCommandOutboxBootstrap() {
   const subscriptionQuery = useSubscriptionAccess();
   const hasPremiumAccess = subscriptionQuery.data?.hasPremiumAccess ?? false;
   const appStateRef = useRef<AppStateStatus>(readInitialAppState());
+  const tRef = useRef(t);
+  const premiumRef = useRef(hasPremiumAccess);
+  tRef.current = t;
+  premiumRef.current = hasPremiumAccess;
 
   const schedule = useCallback(() => {
     if (!accessToken) {
@@ -41,10 +45,10 @@ export default function ReminderCommandOutboxBootstrap() {
     scheduleReminderCommandOutboxSync({
       queryClient,
       accessToken,
-      t,
-      hasPremiumAccess,
+      t: (key, params) => tRef.current(key, params),
+      hasPremiumAccess: premiumRef.current,
     });
-  }, [accessToken, hasPremiumAccess, queryClient, t]);
+  }, [accessToken, queryClient]);
 
   useEffect(() => {
     if (!accessToken) {

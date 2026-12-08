@@ -122,6 +122,7 @@ async function applyRecurringUpsert(
     channelName: ctx.t('recurring.reminder.channelName'),
     t: (key, params) => ctx.t(key, params),
     notificationId: item.notificationId,
+    background: true,
   });
 }
 

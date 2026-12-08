@@ -28,6 +28,7 @@ import {
   openRecurringReminderAlarmSettings,
   openRecurringReminderNotificationSettings,
 } from '@/notifications/recurringReminderScheduler';
+import { deferReminderCommandOutboxForUi } from '@/notifications/processReminderCommandOutbox';
 import { openAndroidTimePicker } from '@/pages/recurring-tasks/openAndroidTimePicker';
 import { recurringTheme } from '@/pages/recurring-tasks/recurringTheme';
 
@@ -101,6 +102,7 @@ export default function RecurringTaskNotificationField({
   }, [refreshPermission]);
 
   function openTimePicker() {
+    deferReminderCommandOutboxForUi(5_000);
     const initial = resolvePickerDate(notificationTime);
     if (Platform.OS === 'android') {
       openAndroidTimePicker(initial, date => {

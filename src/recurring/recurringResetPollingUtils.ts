@@ -104,6 +104,96 @@ export function readLocalTimeParts(date: Date, timeZone: string): LocalTimeParts
   };
 }
 
+export type LocalWallClock = {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+};
+
+function wallClockMatches(
+  candidateMs: number,
+  timeZone: string,
+  local: LocalWallClock,
+): boolean {
+  const parts = readLocalTimeParts(new Date(candidateMs), timeZone);
+  return (
+    parts.year === local.year &&
+    parts.month === local.month &&
+    parts.day === local.day &&
+    parts.hour === local.hour &&
+    parts.minute === local.minute
+  );
+}
+
+/** Zone offset (ms) at an instant: wall-clock-as-UTC minus the instant (minute precision). */
+function zoneOffsetMsAt(instantMs: number, timeZone: string): number {
+  const parts = readLocalTimeParts(new Date(instantMs), timeZone);
+  const asUtc = Date.UTC(
+    parts.year,
+    parts.month - 1,
+    parts.day,
+    parts.hour,
+    parts.minute,
+    0,
+  );
+  return asUtc - Math.floor(instantMs / MS_PER_MINUTE) * MS_PER_MINUTE;
+}
+
+/**
+ * UTC instant for a local wall-clock time, or null when that time does not
+ * exist (DST gap). 2–4 Intl calls — never scan minute by minute on the JS thread.
+ */
+export function tryLocalWallClockUtcMs(
+  timeZone: string,
+  local: LocalWallClock,
+): number | null {
+  const resolved = resolveRecurringResetTimezone(timeZone);
+  const guess = Date.UTC(
+    local.year,
+    local.month - 1,
+    local.day,
+    local.hour,
+    local.minute,
+    0,
+  );
+
+  const firstOffset = zoneOffsetMsAt(guess, resolved);
+  let candidate = guess - firstOffset;
+  const secondOffset = zoneOffsetMsAt(candidate, resolved);
+  if (secondOffset !== firstOffset) {
+    candidate = guess - secondOffset;
+  }
+
+  if (wallClockMatches(candidate, resolved, local)) {
+    // Ambiguous (DST fall-back) times: use the earliest instant.
+    const earlier = candidate - 60 * MS_PER_MINUTE;
+    return wallClockMatches(earlier, resolved, local) ? earlier : candidate;
+  }
+
+  // Rare: offset changed between guess and candidate. One bounded scan.
+  for (let offsetMin = -14 * 60; offsetMin <= 36 * 60; offsetMin++) {
+    const scanned = guess + offsetMin * MS_PER_MINUTE;
+    if (wallClockMatches(scanned, resolved, local)) {
+      return scanned;
+    }
+  }
+
+  return null;
+}
+
+/** Like `tryLocalWallClockUtcMs`, falling back to the UTC-treated guess in a DST gap. */
+export function localWallClockUtcMs(
+  timeZone: string,
+  local: LocalWallClock,
+): number {
+  return (
+    tryLocalWallClockUtcMs(timeZone, local) ??
+    Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute, 0)
+  );
+}
+
 /** Order within the wrap-around window: 23:57=-3 … 00:00=0 … 00:05=5. */
 export function resetPollWindowOrder(hour: number, minute: number): number | null {
   if (hour === 23 && minute >= 57) {
@@ -127,13 +217,29 @@ export function msUntilLocalClock(
   from = new Date(),
 ): number {
   const fromMs = from.getTime();
+  const fromParts = readLocalTimeParts(from, timeZone);
 
-  for (let minuteOffset = 0; minuteOffset <= 48 * 60; minuteOffset++) {
-    const candidate = new Date(fromMs + minuteOffset * MS_PER_MINUTE);
-    const parts = readLocalTimeParts(candidate, timeZone);
+  // Already inside the target minute.
+  if (fromParts.hour === hour && fromParts.minute === minute) {
+    return 0;
+  }
 
-    if (parts.hour === hour && parts.minute === minute && candidate.getTime() >= fromMs) {
-      return candidate.getTime() - fromMs;
+  // Direct wall-clock lookup (a few Intl calls) instead of scanning up to
+  // 2880 minutes — this runs every minute while Heute is open.
+  for (let dayOffset = 0; dayOffset <= 2; dayOffset++) {
+    const day = new Date(
+      Date.UTC(fromParts.year, fromParts.month - 1, fromParts.day + dayOffset),
+    );
+    const instant = tryLocalWallClockUtcMs(timeZone, {
+      year: day.getUTCFullYear(),
+      month: day.getUTCMonth() + 1,
+      day: day.getUTCDate(),
+      hour,
+      minute,
+    });
+
+    if (instant !== null && instant >= fromMs) {
+      return instant - fromMs;
     }
   }
 
@@ -268,24 +374,33 @@ export function localDailyResetInstantMs(
   timeZone: string,
   localDay: Pick<LocalTimeParts, 'year' | 'month' | 'day'>,
 ): number {
-  const guess = Date.UTC(localDay.year, localDay.month - 1, localDay.day, 0, 0, 0);
+  return localWallClockUtcMs(timeZone, {
+    year: localDay.year,
+    month: localDay.month,
+    day: localDay.day,
+    hour: 0,
+    minute: 0,
+  });
+}
 
-  for (let offsetMin = -12 * 60; offsetMin <= 36 * 60; offsetMin++) {
-    const candidate = new Date(guess + offsetMin * MS_PER_MINUTE);
-    const parts = readLocalTimeParts(candidate, timeZone);
-
-    if (
-      parts.year === localDay.year &&
-      parts.month === localDay.month &&
-      parts.day === localDay.day &&
-      parts.hour === 0 &&
-      parts.minute === 0
-    ) {
-      return candidate.getTime();
-    }
+/**
+ * Local calendar day whose 00:00 reset the poll is waiting for. During the
+ * pre-midnight part of the window (23:57–23:59) that is TOMORROW — otherwise
+ * last night's reset would look like "already recorded" and end polling early.
+ */
+export function resetTargetLocalDay(
+  parts: LocalTimeParts,
+): Pick<LocalTimeParts, 'year' | 'month' | 'day'> {
+  if (parts.hour === 23 && isInResetPollWindow(parts)) {
+    const next = new Date(Date.UTC(parts.year, parts.month - 1, parts.day + 1));
+    return {
+      year: next.getUTCFullYear(),
+      month: next.getUTCMonth() + 1,
+      day: next.getUTCDate(),
+    };
   }
 
-  return guess;
+  return { year: parts.year, month: parts.month, day: parts.day };
 }
 
 export function maxLastResetAtMs(tasks: RecurringTask[]): number | null {
@@ -315,7 +430,10 @@ export function hasTodaysResetRecorded(
   now = new Date(),
 ): boolean {
   const localNow = readLocalTimeParts(now, timeZone);
-  const todaysResetMs = localDailyResetInstantMs(timeZone, localNow);
+  const todaysResetMs = localDailyResetInstantMs(
+    timeZone,
+    resetTargetLocalDay(localNow),
+  );
   const lastResetMs = maxLastResetAtMs(tasks);
 
   if (lastResetMs === null) {
@@ -353,4 +471,53 @@ export function hasNextResetAdvanced(
 
   const nextMin = minNextResetAtMs(tasks);
   return nextMin !== null && nextMin > baselineMs;
+}
+
+/** Extra GETs shortly after the exact reset instant (server runs the pending reset on GET). */
+export const RESET_BOUNDARY_POLL_OFFSETS_MS = [1_500, 6_000] as const;
+
+/** Grace after `nextResetAt` before we treat cached tasks as stale. */
+export const RESET_STALE_GRACE_MS = 3_000;
+
+/**
+ * Cached tasks are stale once the earliest cached `nextResetAt` has passed:
+ * the backend has (or will on the next GET) reset them, so the UI still shows
+ * yesterday's statuses. Independent of the poll window / app state.
+ */
+export function isResetCacheStale(
+  tasks: RecurringTask[] | undefined,
+  nowMs: number,
+  graceMs: number = RESET_STALE_GRACE_MS,
+): boolean {
+  if (!tasks?.length) {
+    return false;
+  }
+
+  const nextMin = minNextResetAtMs(tasks);
+  return nextMin !== null && nowMs >= nextMin + graceMs;
+}
+
+/**
+ * Delays (from `from`) for GETs right at the reset boundary, so users do not
+ * wait for the next 30s tick. Uses the cached `nextResetAt` when it is close,
+ * otherwise the next local 00:00.
+ */
+export function buildResetBoundaryPollDelaysMs(
+  timeZone: string,
+  from: Date,
+  cachedTasks: RecurringTask[] | undefined,
+): number[] {
+  const fromMs = from.getTime();
+  const cachedNext = cachedTasks?.length ? minNextResetAtMs(cachedTasks) : null;
+  const tenMinutes = 10 * MS_PER_MINUTE;
+
+  const boundaryMs =
+    cachedNext !== null &&
+    cachedNext >= fromMs - tenMinutes &&
+    cachedNext <= fromMs + tenMinutes
+      ? cachedNext
+      : fromMs + msUntilLocalClock(timeZone, 0, 0, from);
+
+  return RESET_BOUNDARY_POLL_OFFSETS_MS.map(offset => boundaryMs + offset - fromMs)
+    .filter(delay => delay > 0 && delay <= tenMinutes);
 }

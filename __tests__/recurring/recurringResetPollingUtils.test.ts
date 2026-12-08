@@ -2,13 +2,17 @@ import type { RecurringTask } from '@/api/generated';
 import { RecurringTaskStatus } from '@/api/generated';
 import {
   buildActivePollDelaysMs,
+  buildResetBoundaryPollDelaysMs,
   buildResetPollSchedule,
   fullWindowPollDelaysMs,
   hasNextResetAdvanced,
   hasTodaysResetRecorded,
   isInResetPollWindow,
+  isResetCacheStale,
   minNextResetAtMs,
+  msUntilLocalClock,
   readLocalTimeParts,
+  resetTargetLocalDay,
   RESET_POLL_INTERVAL_MS,
   shouldCatchUpResetPoll,
 } from '@/recurring/recurringResetPollingUtils';
@@ -120,6 +124,124 @@ describe('recurringResetPollingUtils', () => {
     }
 
     expect(plan.waitMs).toBe(60_000);
+  });
+
+  it('does not treat last night\'s reset as recorded before midnight (23:57–23:59)', () => {
+    // 23:58 Berlin on 2026-06-08; the reset of 06-08 00:00 already ran this morning.
+    const beforeMidnight = new Date('2026-06-08T21:58:00.000Z');
+    const tasks = [
+      task(
+        new Date('2026-06-08T22:00:00.000Z'),
+        new Date('2026-06-07T22:00:05.000Z'),
+      ),
+    ];
+
+    expect(hasTodaysResetRecorded(tasks, 'Europe/Berlin', beforeMidnight)).toBe(false);
+
+    // After the 00:00 reset ran, it is recorded for the new day.
+    const afterReset = [
+      task(
+        new Date('2026-06-09T22:00:00.000Z'),
+        new Date('2026-06-08T22:00:05.000Z'),
+      ),
+    ];
+    expect(
+      hasTodaysResetRecorded(
+        afterReset,
+        'Europe/Berlin',
+        new Date('2026-06-08T22:00:30.000Z'),
+      ),
+    ).toBe(true);
+  });
+
+  it('resetTargetLocalDay rolls to tomorrow only in the pre-midnight window', () => {
+    expect(
+      resetTargetLocalDay({ year: 2026, month: 12, day: 31, hour: 23, minute: 58 }),
+    ).toEqual({ year: 2027, month: 1, day: 1 });
+    expect(
+      resetTargetLocalDay({ year: 2026, month: 6, day: 8, hour: 23, minute: 30 }),
+    ).toEqual({ year: 2026, month: 6, day: 8 });
+    expect(
+      resetTargetLocalDay({ year: 2026, month: 6, day: 9, hour: 0, minute: 2 }),
+    ).toEqual({ year: 2026, month: 6, day: 9 });
+  });
+
+  it('flags cached tasks as stale once nextResetAt has passed', () => {
+    const next = new Date('2026-06-08T22:00:00.000Z');
+    const tasks = [task(next)];
+
+    expect(isResetCacheStale(tasks, next.getTime() + 1_000)).toBe(false);
+    expect(isResetCacheStale(tasks, next.getTime() + 3_000)).toBe(true);
+    expect(isResetCacheStale([], next.getTime() + 60_000)).toBe(false);
+    expect(isResetCacheStale(undefined, next.getTime() + 60_000)).toBe(false);
+  });
+
+  it('schedules boundary polls 1.5s and 6s after the cached nextResetAt', () => {
+    const next = new Date('2026-06-08T22:00:00.000Z');
+    const from = new Date('2026-06-08T21:57:00.000Z');
+
+    expect(
+      buildResetBoundaryPollDelaysMs('Europe/Berlin', from, [task(next)]),
+    ).toEqual([3 * 60_000 + 1_500, 3 * 60_000 + 6_000]);
+
+    // Without cache: falls back to the next local 00:00.
+    expect(buildResetBoundaryPollDelaysMs('Europe/Berlin', from, undefined)).toEqual([
+      3 * 60_000 + 1_500,
+      3 * 60_000 + 6_000,
+    ]);
+  });
+
+  it('msUntilLocalClock matches the old minute scan and is exact', () => {
+    const legacy = (tz: string, hour: number, minute: number, from: Date) => {
+      const fromMs = from.getTime();
+      for (let i = 0; i <= 48 * 60; i++) {
+        const candidate = new Date(fromMs + i * 60_000);
+        const parts = readLocalTimeParts(candidate, tz);
+        if (parts.hour === hour && parts.minute === minute) {
+          return candidate.getTime() - fromMs;
+        }
+      }
+      return 24 * 60 * 60_000;
+    };
+
+    for (const tz of ['Europe/Berlin', 'America/New_York', 'Asia/Kolkata', 'UTC']) {
+      for (const iso of [
+        '2026-06-08T12:00:00.000Z',
+        '2026-03-28T23:30:00.000Z',
+        '2026-03-29T00:30:00.000Z', // EU DST start night
+        '2026-10-24T23:30:00.000Z',
+        '2026-10-25T00:30:00.000Z', // EU DST end night
+        '2026-11-01T03:30:00.000Z',
+      ]) {
+        const from = new Date(iso);
+        for (const [h, m] of [
+          [0, 0],
+          [0, 6],
+          [23, 57],
+        ]) {
+          expect(msUntilLocalClock(tz, h, m, from)).toBe(legacy(tz, h, m, from));
+        }
+      }
+    }
+
+    // Seconds are respected (old scan rounded up to a whole minute).
+    expect(
+      msUntilLocalClock(
+        'Europe/Berlin',
+        23,
+        57,
+        new Date('2026-06-08T21:56:30.000Z'),
+      ),
+    ).toBe(30_000);
+    // Inside the target minute → 0.
+    expect(
+      msUntilLocalClock(
+        'Europe/Berlin',
+        23,
+        57,
+        new Date('2026-06-08T21:57:20.000Z'),
+      ),
+    ).toBe(0);
   });
 
   it('catch-up after a missed window when todays reset is not recorded', () => {

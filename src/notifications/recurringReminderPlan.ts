@@ -5,6 +5,7 @@ import {
   parseNotificationTime,
 } from '@/notifications/recurringNotificationTimeUtils';
 import {
+  localWallClockUtcMs,
   readLocalTimeParts,
   resolveRecurringResetTimezone,
 } from '@/recurring/recurringResetPollingUtils';
@@ -16,7 +17,7 @@ import {
 
 export const RECURRING_REMINDER_ID_PREFIX = 'recurring-reminder-';
 
-const MS_PER_MINUTE = 60_000;
+export { localWallClockUtcMs };
 
 export type RecurringReminderTask = Pick<
   RecurringTask,
@@ -74,99 +75,6 @@ export function isLegacyTimeGroupedReminderId(id: string): boolean {
     !id.startsWith(`${RECURRING_REMINDER_ID_PREFIX}task-`) &&
     /^recurring-reminder-\d{3,4}$/.test(id)
   );
-}
-
-type LocalWallClock = {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  minute: number;
-};
-
-function wallClockMatches(
-  candidateMs: number,
-  timeZone: string,
-  local: LocalWallClock,
-): boolean {
-  const parts = readLocalTimeParts(new Date(candidateMs), timeZone);
-  const hour = parts.hour === 24 ? 0 : parts.hour;
-  return (
-    parts.year === local.year &&
-    parts.month === local.month &&
-    parts.day === local.day &&
-    hour === local.hour &&
-    parts.minute === local.minute
-  );
-}
-
-/** Zone offset (ms) at an instant: wall-clock-as-UTC minus the instant. */
-function zoneOffsetMsAt(instantMs: number, timeZone: string): number {
-  const parts = readLocalTimeParts(new Date(instantMs), timeZone);
-  const hour = parts.hour === 24 ? 0 : parts.hour;
-  const asUtc = Date.UTC(
-    parts.year,
-    parts.month - 1,
-    parts.day,
-    hour,
-    parts.minute,
-    0,
-  );
-  // Compare against the instant truncated to the minute (parts have no seconds).
-  return asUtc - Math.floor(instantMs / MS_PER_MINUTE) * MS_PER_MINUTE;
-}
-
-/**
- * Legacy minute scan (up to ~3000 Intl calls). Only used when the direct
- * offset resolution fails — e.g. a wall-clock time skipped by DST.
- */
-function localWallClockUtcMsScan(
-  timeZone: string,
-  local: LocalWallClock,
-  guess: number,
-): number {
-  for (let offsetMin = -14 * 60; offsetMin <= 36 * 60; offsetMin++) {
-    const candidate = guess + offsetMin * MS_PER_MINUTE;
-    if (wallClockMatches(candidate, timeZone, local)) {
-      return candidate;
-    }
-  }
-
-  return guess;
-}
-
-export function localWallClockUtcMs(
-  timeZone: string,
-  local: LocalWallClock,
-): number {
-  const resolved = resolveRecurringResetTimezone(timeZone);
-  const guess = Date.UTC(
-    local.year,
-    local.month - 1,
-    local.day,
-    local.hour,
-    local.minute,
-    0,
-  );
-
-  // Fast path: 2–4 Intl calls instead of up to 3000 (that froze the JS thread).
-  const firstOffset = zoneOffsetMsAt(guess, resolved);
-  let candidate = guess - firstOffset;
-  const secondOffset = zoneOffsetMsAt(candidate, resolved);
-  if (secondOffset !== firstOffset) {
-    candidate = guess - secondOffset;
-  }
-
-  if (wallClockMatches(candidate, resolved, local)) {
-    // Ambiguous (DST fall-back) times: legacy scan returned the earliest instant.
-    const earlier = candidate - 60 * MS_PER_MINUTE;
-    if (wallClockMatches(earlier, resolved, local)) {
-      return earlier;
-    }
-    return candidate;
-  }
-
-  return localWallClockUtcMsScan(resolved, local, guess);
 }
 
 export function nextDailyReminderTimestampMs(

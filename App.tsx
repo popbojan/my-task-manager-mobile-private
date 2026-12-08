@@ -51,6 +51,7 @@ import AppMonitoringBootstrap from '@/monitoring/AppMonitoringBootstrap';
 import { logMonitoringScreen } from '@/monitoring/appMonitoring';
 import RecurringTaskResetPolling from '@/recurring/RecurringTaskResetPolling';
 import RecurringReminderPressBootstrap from '@/notifications/RecurringReminderPressBootstrap';
+import ReminderCommandOutboxBootstrap from '@/notifications/ReminderCommandOutboxBootstrap';
 import { subscribeOpenTodayFromReminder } from '@/notifications/recurringReminderNavigation';
 
 function MainAppShell() {
@@ -455,6 +456,7 @@ function AppContent() {
           <SubscriptionBootstrap />
           <RecurringTaskResetPolling />
           <RecurringReminderPressBootstrap />
+          <ReminderCommandOutboxBootstrap />
           <MainAppShell />
         </SubscriptionSessionProvider>
       ) : (

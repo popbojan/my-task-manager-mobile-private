@@ -62,7 +62,7 @@ import {
 } from '@/utils/recurringPremiumPreview';
 import { getDeviceTimezone } from '@/user/deviceTimezone';
 import { handleDailyResetRequired } from '@/recurring/dailyResetRequired';
-import { cancelOneTaskRecurringReminder } from '@/notifications/recurringReminderScheduler';
+import { scheduleReminderOutboxAfterChange } from '@/notifications/scheduleReminderOutboxAfterChange';
 import {
   recurringTaskProgressQueryKey,
   recurringTasksQueryKey,
@@ -228,12 +228,14 @@ export default function RecurringTasksScreen({
     onMutate: () => {
       setDeleteErrorKind(null);
     },
-    onSuccess: async (_data, recurringTaskId) => {
+    onSuccess: (_data, _recurringTaskId) => {
       invalidateRecurringQueries(queryClient);
-      // Cancel only this task's trigger — no full plan rewrite.
-      await cancelOneTaskRecurringReminder(recurringTaskId).catch(
-        () => undefined,
-      );
+      // Server queues cancel; apply locally via outbox without blocking close.
+      scheduleReminderOutboxAfterChange({
+        queryClient,
+        accessToken,
+        t,
+      });
       closeDeleteModal();
     },
     onError: async error => {

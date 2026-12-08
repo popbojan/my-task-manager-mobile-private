@@ -46,8 +46,8 @@ jest.mock('@/user/mobileAppVersion', () => ({
 
 jest.mock('@/notifications/dailyOpenTasksReminderPrefs', () => ({
   dailyOpenTasksReminderPrefsFromUser: jest.fn(user => ({
-    enabled: user.device?.notificationsEnabled === true,
-    notificationTime: user.device?.notificationTime ?? '20:00',
+    enabled: user.device?.dailyReviewNotificationEnabled === true,
+    notificationTime: user.device?.dailyReviewNotificationTime ?? '20:00',
   })),
   saveDailyOpenTasksReminderPrefs: jest.fn(async prefs => prefs),
 }));
@@ -70,8 +70,8 @@ const baseDevice: UserDevice = {
   osVersion: '14',
   browserName: null,
   browserVersion: null,
-  notificationsEnabled: true,
-  notificationTime: '20:00',
+  dailyReviewNotificationEnabled: true,
+  dailyReviewNotificationTime: '20:00',
 };
 
 const baseUser: User = {

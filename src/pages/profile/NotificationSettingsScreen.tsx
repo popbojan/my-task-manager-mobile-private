@@ -23,8 +23,8 @@ import {
   saveDailyOpenTasksReminderPrefs,
   type DailyOpenTasksReminderPrefs,
 } from '@/notifications/dailyOpenTasksReminderPrefs';
-import { flushDailyOpenTasksReminderSchedule } from '@/notifications/flushDailyOpenTasksReminderSchedule';
 import NotificationPermissionHint from '@/notifications/NotificationPermissionHint';
+import { scheduleReminderOutboxAfterChange } from '@/notifications/scheduleReminderOutboxAfterChange';
 import {
   DEFAULT_DAILY_OPEN_TASKS_REMINDER_TIME,
   formatNotificationTimeLabel,
@@ -46,7 +46,6 @@ import { recurringTheme } from '@/pages/recurring-tasks/recurringTheme';
 import PremiumStatusBar from '@/pages/subscription/PremiumStatusBar';
 import { useSubscriptionAccess } from '@/subscription/useSubscriptionAccess';
 import { useCurrentUser } from '@/user/useCurrentUser';
-import { getDeviceTimezone } from '@/user/deviceTimezone';
 import { patchUserPreferences } from '@/user/userPreferences';
 
 type NotificationSettingsScreenProps = {
@@ -72,8 +71,6 @@ export default function NotificationSettingsScreen({
   const subscriptionQuery = useSubscriptionAccess();
   const hasPremiumAccess = subscriptionQuery.data?.hasPremiumAccess ?? false;
   const canEdit = hasPremiumAccess;
-  const timeZone =
-    currentUserQuery.data?.timezone?.trim() || getDeviceTimezone();
 
   const [prefs, setPrefs] = useState<DailyOpenTasksReminderPrefs | null>(null);
   const [showIosPicker, setShowIosPicker] = useState(false);
@@ -119,8 +116,8 @@ export default function NotificationSettingsScreen({
     setPrefs(fromUser);
     void saveDailyOpenTasksReminderPrefs(fromUser).catch(() => undefined);
   }, [
-    currentUserQuery.data?.device?.notificationsEnabled,
-    currentUserQuery.data?.device?.notificationTime,
+    currentUserQuery.data?.device?.dailyReviewNotificationEnabled,
+    currentUserQuery.data?.device?.dailyReviewNotificationTime,
   ]);
 
   useEffect(() => {
@@ -166,44 +163,22 @@ export default function NotificationSettingsScreen({
         await refreshPermission();
       }
 
-      // Railway + Android in parallel for speed.
-      const [apiResult, nativeResult] = await Promise.allSettled([
-        patchUserPreferences(queryClient, accessToken, {
-          notificationEnabled: next.enabled,
-          notificationTime: next.notificationTime,
-        }),
-        (async () => {
-          await saveDailyOpenTasksReminderPrefs(next);
-          await flushDailyOpenTasksReminderSchedule({
-            t,
-            timeZone,
-            hasPremiumAccess,
-            prefs: next,
-          });
-        })(),
-      ]);
-
-      if (apiResult.status === 'rejected') {
-        if (previous) {
-          setPrefs(previous);
-          await saveDailyOpenTasksReminderPrefs(previous).catch(() => undefined);
-          await flushDailyOpenTasksReminderSchedule({
-            t,
-            timeZone,
-            hasPremiumAccess,
-            prefs: previous,
-          }).catch(() => undefined);
-        }
-        setError(t('profile.notifications.saveError'));
-        return;
-      }
-
-      if (nativeResult.status === 'rejected') {
-        setError(t('profile.notifications.saveError'));
-      }
+      // Persist prefs + Railway only — native triggers come from outbox (non-blocking).
+      await saveDailyOpenTasksReminderPrefs(next);
+      await patchUserPreferences(queryClient, accessToken, {
+        dailyReviewNotificationEnabled: next.enabled,
+        dailyReviewNotificationTime: next.notificationTime,
+      });
+      scheduleReminderOutboxAfterChange({
+        queryClient,
+        accessToken,
+        t,
+        hasPremiumAccess,
+      });
     } catch {
       if (previous) {
         setPrefs(previous);
+        await saveDailyOpenTasksReminderPrefs(previous).catch(() => undefined);
       }
       setError(t('profile.notifications.saveError'));
     } finally {

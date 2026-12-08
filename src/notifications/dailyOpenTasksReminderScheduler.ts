@@ -11,8 +11,13 @@ import {
 } from '@/notifications/notifeeBridge';
 import { isValidNotificationTime } from '@/notifications/recurringNotificationTimeUtils';
 
-/** Stable id — must not use the recurring-reminder- prefix (managed separately). */
-export const DAILY_OPEN_TASKS_REMINDER_ID = 'daily-open-tasks-reminder';
+/** Stable id — matches API outbox `notificationId` for daily_review. */
+export const DAILY_REVIEW_REMINDER_ID = 'daily-review-reminder';
+/** Pre-1.17.18 local id — cancel on upsert/cancel so upgrades leave no orphans. */
+export const LEGACY_DAILY_OPEN_TASKS_REMINDER_ID = 'daily-open-tasks-reminder';
+
+/** @deprecated Use DAILY_REVIEW_REMINDER_ID */
+export const DAILY_OPEN_TASKS_REMINDER_ID = DAILY_REVIEW_REMINDER_ID;
 
 const MIN_TRIGGER_LEAD_MS = 3_000;
 
@@ -23,7 +28,14 @@ export type SyncDailyOpenTasksReminderOptions = {
   body: string;
   timeZone: string;
   channelName: string;
-};
+  /** When set (outbox), use server notificationId as Notifee trigger id. */
+  notificationId?: string;
+  /**
+   * Outbox upsert: throw when an enabled reminder cannot be scheduled so the
+   * entry stays open (do not ack). Default false for legacy flush callers.
+   */
+  failIfNotScheduled?: boolean;
+}
 
 async function ensureChannel(channelName: string): Promise<void> {
   const notifeePkg = loadNotifeePackage();
@@ -39,13 +51,21 @@ async function ensureChannel(channelName: string): Promise<void> {
   });
 }
 
-export async function cancelDailyOpenTasksReminderTrigger(): Promise<void> {
+export async function cancelDailyOpenTasksReminderTrigger(
+  notificationId: string = DAILY_REVIEW_REMINDER_ID,
+): Promise<void> {
   const notifeePkg = loadNotifeePackage();
   if (!notifeePkg) {
     return;
   }
 
-  await notifeePkg.default.cancelTriggerNotification(DAILY_OPEN_TASKS_REMINDER_ID);
+  const notifee = notifeePkg.default;
+  await notifee.cancelTriggerNotification(notificationId);
+  if (notificationId !== LEGACY_DAILY_OPEN_TASKS_REMINDER_ID) {
+    await notifee
+      .cancelTriggerNotification(LEGACY_DAILY_OPEN_TASKS_REMINDER_ID)
+      .catch(() => undefined);
+  }
 }
 
 export async function syncDailyOpenTasksReminderTrigger(
@@ -54,22 +74,31 @@ export async function syncDailyOpenTasksReminderTrigger(
   const notifeePkg = loadNotifeePackage();
   if (!notifeePkg) {
     warnNotifeeUnavailable('syncDailyOpenTasksReminderTrigger');
+    if (options.failIfNotScheduled && options.enabled) {
+      throw new Error('reminder-native-unavailable');
+    }
     return;
   }
 
   const { default: notifee, RepeatFrequency, TriggerType } = notifeePkg;
+  const triggerId =
+    options.notificationId?.trim() || DAILY_REVIEW_REMINDER_ID;
+  const failIfNotScheduled = options.failIfNotScheduled === true;
 
   if (
     !options.enabled ||
     !isValidNotificationTime(options.notificationTime)
   ) {
-    await cancelDailyOpenTasksReminderTrigger();
+    await cancelDailyOpenTasksReminderTrigger(triggerId);
     return;
   }
 
   const permissionGranted = await hasRecurringReminderPermission();
   if (!permissionGranted) {
-    await cancelDailyOpenTasksReminderTrigger();
+    await cancelDailyOpenTasksReminderTrigger(triggerId);
+    if (failIfNotScheduled) {
+      throw new Error('reminder-permission-denied');
+    }
     return;
   }
 
@@ -80,7 +109,10 @@ export async function syncDailyOpenTasksReminderTrigger(
     options.timeZone,
   );
   if (timestamp === null) {
-    await cancelDailyOpenTasksReminderTrigger();
+    await cancelDailyOpenTasksReminderTrigger(triggerId);
+    if (failIfNotScheduled) {
+      throw new Error('reminder-timestamp-invalid');
+    }
     return;
   }
 
@@ -91,7 +123,10 @@ export async function syncDailyOpenTasksReminderTrigger(
       new Date(Date.now() + MIN_TRIGGER_LEAD_MS),
     );
     if (timestamp === null || timestamp <= Date.now()) {
-      await cancelDailyOpenTasksReminderTrigger();
+      await cancelDailyOpenTasksReminderTrigger(triggerId);
+      if (failIfNotScheduled) {
+        throw new Error('reminder-timestamp-invalid');
+      }
       return;
     }
   }
@@ -105,9 +140,20 @@ export async function syncDailyOpenTasksReminderTrigger(
     },
   };
 
+  if (triggerId !== LEGACY_DAILY_OPEN_TASKS_REMINDER_ID) {
+    await notifee
+      .cancelTriggerNotification(LEGACY_DAILY_OPEN_TASKS_REMINDER_ID)
+      .catch(() => undefined);
+  }
+  if (triggerId !== DAILY_REVIEW_REMINDER_ID) {
+    await notifee
+      .cancelTriggerNotification(DAILY_REVIEW_REMINDER_ID)
+      .catch(() => undefined);
+  }
+
   await notifee.createTriggerNotification(
     {
-      id: DAILY_OPEN_TASKS_REMINDER_ID,
+      id: triggerId,
       title: options.title,
       body: options.body,
       data: {

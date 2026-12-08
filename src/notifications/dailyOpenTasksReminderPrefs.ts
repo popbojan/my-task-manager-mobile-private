@@ -55,8 +55,8 @@ export async function saveDailyOpenTasksReminderPrefs(
 }
 
 /**
- * Per-device reminder settings from User.device (1.17.12+).
- * Missing device → local defaults (no user-level notification fields anymore).
+ * Per-device daily_review settings from User.device (1.17.18+).
+ * Missing device → local defaults.
  */
 export function dailyOpenTasksReminderPrefsFromUser(
   user: Pick<User, 'device'>,
@@ -67,13 +67,13 @@ export function dailyOpenTasksReminderPrefsFromUser(
   }
 
   const notificationTime =
-    typeof device.notificationTime === 'string' &&
-    isValidNotificationTime(device.notificationTime)
-      ? device.notificationTime
+    typeof device.dailyReviewNotificationTime === 'string' &&
+    isValidNotificationTime(device.dailyReviewNotificationTime)
+      ? device.dailyReviewNotificationTime
       : DEFAULT_DAILY_OPEN_TASKS_REMINDER_TIME;
 
   return {
-    enabled: device.notificationsEnabled === true,
+    enabled: device.dailyReviewNotificationEnabled === true,
     notificationTime,
   };
 }

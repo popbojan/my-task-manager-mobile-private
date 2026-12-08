@@ -8,6 +8,7 @@ import {
   dailyOpenTasksReminderPrefsFromUser,
   saveDailyOpenTasksReminderPrefs,
 } from '@/notifications/dailyOpenTasksReminderPrefs';
+import { requestReminderCommandOutboxSync } from '@/notifications/reminderOutboxRequests';
 import { getDeviceTimezone } from '@/user/deviceTimezone';
 import { getMobileAppVersion } from '@/user/mobileAppVersion';
 import { shouldUpdateDeviceTimezone } from '@/user/shouldUpdateDeviceTimezone';
@@ -97,6 +98,9 @@ export async function syncDevicePreferencesIfNeeded(
       void queryClient
         .invalidateQueries({ queryKey: ['history'] })
         .catch(() => undefined);
+
+      // Timezone change may enqueue reminder upserts — Bootstrap applies with real `t`.
+      requestReminderCommandOutboxSync();
     }
 
     let updatedUser = applyPreferencesToCurrentUser(user, preferences);

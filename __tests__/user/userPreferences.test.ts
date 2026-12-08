@@ -65,8 +65,8 @@ const preferencesResponse = {
     osVersion: '14',
     browserName: null,
     browserVersion: null,
-    notificationsEnabled: true,
-    notificationTime: '20:00',
+    dailyReviewNotificationEnabled: true,
+    dailyReviewNotificationTime: '20:00',
   },
 };
 
@@ -87,14 +87,14 @@ describe('patchUserPreferences', () => {
     updateUserPreferences.mockResolvedValue(preferencesResponse);
 
     await patchUserPreferences(queryClient, 'token', {
-      notificationEnabled: false,
-      notificationTime: '09:00',
+      dailyReviewNotificationEnabled: false,
+      dailyReviewNotificationTime: '09:00',
     });
 
     expect(updateUserPreferences).toHaveBeenCalledWith({
       updateUserPreferencesRequest: {
-        notificationEnabled: false,
-        notificationTime: '09:00',
+        dailyReviewNotificationEnabled: false,
+        dailyReviewNotificationTime: '09:00',
       },
       ...firstHeaders,
     });

@@ -3,7 +3,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   setItem: jest.fn(async () => undefined),
 }));
 
-import { Language, type User } from '@/api/generated';
+import { DevicePlatform, Language, type User } from '@/api/generated';
 import { dailyOpenTasksReminderPrefsFromUser } from '@/notifications/dailyOpenTasksReminderPrefs';
 
 const baseUser: User = {
@@ -27,13 +27,13 @@ describe('dailyOpenTasksReminderPrefsFromUser', () => {
     });
   });
 
-  it('reads device notification settings when present', () => {
+  it('reads device dailyReview notification settings when present', () => {
     expect(
       dailyOpenTasksReminderPrefsFromUser({
         ...baseUser,
         device: {
           deviceId: 'd1',
-          platform: 'ANDROID',
+          platform: DevicePlatform.Android,
           appVersion: '1.0.0',
           manufacturer: null,
           model: 'Pixel',
@@ -41,8 +41,8 @@ describe('dailyOpenTasksReminderPrefsFromUser', () => {
           osVersion: '14',
           browserName: null,
           browserVersion: null,
-          notificationsEnabled: false,
-          notificationTime: '08:30',
+          dailyReviewNotificationEnabled: false,
+          dailyReviewNotificationTime: '08:30',
         },
       }),
     ).toEqual({
@@ -51,13 +51,13 @@ describe('dailyOpenTasksReminderPrefsFromUser', () => {
     });
   });
 
-  it('treats null device notificationsEnabled as disabled', () => {
+  it('treats null device dailyReviewNotificationEnabled as disabled', () => {
     expect(
       dailyOpenTasksReminderPrefsFromUser({
         ...baseUser,
         device: {
           deviceId: 'd1',
-          platform: 'ANDROID',
+          platform: DevicePlatform.Android,
           appVersion: null,
           manufacturer: null,
           model: null,
@@ -65,8 +65,8 @@ describe('dailyOpenTasksReminderPrefsFromUser', () => {
           osVersion: null,
           browserName: null,
           browserVersion: null,
-          notificationsEnabled: null,
-          notificationTime: null,
+          dailyReviewNotificationEnabled: null,
+          dailyReviewNotificationTime: null,
         },
       }),
     ).toEqual({

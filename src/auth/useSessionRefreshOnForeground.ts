@@ -3,6 +3,8 @@ import { AppState, type AppStateStatus } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/auth/AuthContext';
 import { refreshAccessSession } from '@/auth/refreshAccessSession';
+import { scheduleReminderOutboxAfterChange } from '@/notifications/scheduleReminderOutboxAfterChange';
+import { useLanguage } from '@/i18n/LanguageProvider';
 import { syncCachedDevicePreferencesIfNeeded } from '@/user/currentUserQuery';
 import { withTimeout } from '@/utils/withTimeout';
 
@@ -29,6 +31,7 @@ function readInitialAppState(): AppStateStatus {
 export function useSessionRefreshOnForeground(enabled: boolean): void {
   const queryClient = useQueryClient();
   const { accessToken, setAccessToken } = useAuth();
+  const { t } = useLanguage();
   const accessTokenRef = useRef(accessToken);
   const refreshInFlightRef = useRef(false);
   const lastRefreshAtRef = useRef(0);
@@ -80,6 +83,13 @@ export function useSessionRefreshOnForeground(enabled: boolean): void {
             FOREGROUND_DEVICE_SYNC_TIMEOUT_MS,
           ),
         )
+        .then(() => {
+          scheduleReminderOutboxAfterChange({
+            queryClient,
+            accessToken: accessTokenRef.current,
+            t,
+          });
+        })
         .catch(() => {
           // Don't cancel in-flight UI queries — resume must stay responsive.
         })
@@ -91,5 +101,5 @@ export function useSessionRefreshOnForeground(enabled: boolean): void {
     return () => {
       subscription.remove();
     };
-  }, [enabled, queryClient, setAccessToken]);
+  }, [enabled, queryClient, setAccessToken, t]);
 }

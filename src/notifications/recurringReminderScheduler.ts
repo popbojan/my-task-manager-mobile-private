@@ -261,6 +261,22 @@ export async function cancelOneTaskRecurringReminder(
   await cancelTaskReminderIds(notifeePkg.default, taskId);
 }
 
+/** Cancel by exact Notifee / outbox notificationId. Missing trigger = success. */
+export async function cancelRecurringReminderByNotificationId(
+  notificationId: string,
+): Promise<void> {
+  const notifeePkg = loadNotifeePackage();
+  if (!notifeePkg || !notificationId.trim()) {
+    return;
+  }
+
+  await notifeePkg.default
+    .cancelTriggerNotification(notificationId)
+    .catch(() => undefined);
+  lastSyncedItemFingerprintById.delete(notificationId);
+  lastSyncedFingerprint = null;
+}
+
 /**
  * Notifee can lag listing a brand-new trigger — retry before failing Speichern.
  */
@@ -292,6 +308,8 @@ export async function syncOneTaskRecurringReminder(options: {
   timeZone: string;
   channelName: string;
   t: RecurringReminderTranslate;
+  /** Server outbox notificationId — preferred over locally derived id. */
+  notificationId?: string;
 }): Promise<void> {
   const notifeePkg = loadNotifeePackage();
   if (!notifeePkg) {
@@ -300,7 +318,9 @@ export async function syncOneTaskRecurringReminder(options: {
   }
 
   const { default: notifee, RepeatFrequency, TriggerType } = notifeePkg;
-  const triggerId = reminderNotificationIdForTask(options.task.id);
+  const triggerId =
+    options.notificationId?.trim() ||
+    reminderNotificationIdForTask(options.task.id);
 
   await cancelLegacyTimeGroupedRemindersOnce();
 
@@ -309,6 +329,9 @@ export async function syncOneTaskRecurringReminder(options: {
     !options.task.notificationTime ||
     !isValidNotificationTime(options.task.notificationTime)
   ) {
+    if (options.notificationId?.trim()) {
+      await cancelRecurringReminderByNotificationId(options.notificationId);
+    }
     await cancelTaskReminderIds(notifee, options.task.id);
     return;
   }
@@ -355,14 +378,15 @@ export async function syncOneTaskRecurringReminder(options: {
   // Same lead/roll as profile daily reminder (plan already handles Done→tomorrow).
   let timestamp = reminder.timestamp;
   if (timestamp <= Date.now() + MIN_TRIGGER_LEAD_MS) {
-    timestamp = nextDailyReminderTimestampMs(
+    const rolled = nextDailyReminderTimestampMs(
       reminder.notificationTime,
       options.timeZone,
       new Date(Date.now() + MIN_TRIGGER_LEAD_MS),
     );
-    if (timestamp === null || timestamp <= Date.now()) {
+    if (rolled === null || rolled <= Date.now()) {
       throw new Error('reminder-timestamp-invalid');
     }
+    timestamp = rolled;
   }
 
   const trigger: TimestampTrigger = {

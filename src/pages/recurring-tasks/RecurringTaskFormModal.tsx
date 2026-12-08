@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   BackHandler,
@@ -42,7 +42,7 @@ import {
   recurringTasksQueryKey,
   writeRecurringTaskToCaches,
 } from '@/recurring/recurringQueryKeys';
-import { syncOneTaskRecurringReminder } from '@/notifications/recurringReminderScheduler';
+import { scheduleReminderOutboxAfterChange } from '@/notifications/scheduleReminderOutboxAfterChange';
 import { recurringTheme } from '@/pages/recurring-tasks/recurringTheme';
 import { handleDailyResetRequired } from '@/recurring/dailyResetRequired';
 import {
@@ -50,8 +50,6 @@ import {
   shouldRetryApiQuery,
 } from '@/utils/apiError';
 import { focusTextInputSoon } from '@/utils/focusTextInputSoon';
-import { useCurrentUser } from '@/user/useCurrentUser';
-import { getDeviceTimezone } from '@/user/deviceTimezone';
 
 type RecurringTaskFormModalProps = {
   taskId: string | null;
@@ -78,9 +76,6 @@ export default function RecurringTaskFormModal({
   const { t } = useLanguage();
   const { accessToken } = useAuth();
   const queryClient = useQueryClient();
-  const currentUserQuery = useCurrentUser();
-  const timeZone =
-    currentUserQuery.data?.timezone?.trim() || getDeviceTimezone();
   // Promote create → edit as soon as Railway returns an id (avoids duplicate creates).
   const [boundTaskId, setBoundTaskId] = useState<string | null>(taskId);
   useEffect(() => {
@@ -106,10 +101,8 @@ export default function RecurringTaskFormModal({
   const scheduleBaselineRef = useRef<RecurringReminderScheduleSnapshot | null>(
     listTask ? reminderScheduleSnapshotFromTask(listTask) : null,
   );
-  /** True after Railway create until Android reminder sync succeeds (or none needed). */
-  const nativeSchedulePendingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
-  /** Instant Save-button spinner — isPending alone paints too late when AlarmManager blocks. */
+  /** Instant Save-button spinner — isPending alone can paint one frame late. */
   const [saveUiPending, setSaveUiPending] = useState(false);
   const [lockedPanelHeight, setLockedPanelHeight] = useState<number | null>(null);
   const titleInputRef = useRef<TextInputInstance>(null);
@@ -143,7 +136,6 @@ export default function RecurringTaskFormModal({
       hydratedTaskIdRef.current = null;
       hydratedUpdatedAtRef.current = null;
       scheduleBaselineRef.current = null;
-      nativeSchedulePendingRef.current = false;
       formRef.current = INITIAL_FORM;
       setForm(INITIAL_FORM);
       setError(null);
@@ -170,11 +162,7 @@ export default function RecurringTaskFormModal({
     const next = recurringTaskToFormState(task);
     formRef.current = next;
     setForm(next);
-    // Don't advance baseline while a post-create Android sync is still pending —
-    // otherwise Speichern-retry would skip native work and never schedule.
-    if (!nativeSchedulePendingRef.current) {
-      scheduleBaselineRef.current = reminderScheduleSnapshotFromTask(task);
-    }
+    scheduleBaselineRef.current = reminderScheduleSnapshotFromTask(task);
     hydratedTaskIdRef.current = boundTaskId;
     hydratedUpdatedAtRef.current = updatedAt;
   }, [isEdit, listTask, boundTaskId, taskQuery.data]);
@@ -204,25 +192,8 @@ export default function RecurringTaskFormModal({
     return () => subscription.remove();
   }, [onClose]);
 
-  const syncNativeOneTask = useCallback(
-    async (task: RecurringTask) => {
-      await syncOneTaskRecurringReminder({
-        task,
-        timeZone,
-        channelName: t('recurring.reminder.channelName'),
-        t: (key, params) => t(key, params),
-      });
-    },
-    [t, timeZone],
-  );
-
   const saveMutation = useMutation({
     mutationFn: async () => {
-      // One frame so the Save spinner is visible before Notifee can freeze the bridge.
-      await new Promise<void>(resolve => {
-        requestAnimationFrame(() => setTimeout(resolve, 0));
-      });
-
       const current = formRef.current;
       const trimmedTitle = current.title.trim();
       if (!trimmedTitle) {
@@ -243,41 +214,12 @@ export default function RecurringTaskFormModal({
 
       let saved: RecurringTask;
       if (isEdit && boundTaskId) {
-        const existing =
-          queryClient
-            .getQueryData<RecurringTask[]>(recurringTasksQueryKey(accessToken))
-            ?.find(task => task.id === boundTaskId) ??
-          queryClient.getQueryData<RecurringTask>(
-            recurringTaskQueryKey(boundTaskId),
-          );
-
-        const optimistic: RecurringTask = {
-          id: boundTaskId,
-          title: trimmedTitle,
-          description: payload.description,
-          status: current.status,
-          streakCount: existing?.streakCount ?? 0,
-          lastCompletedAt: existing?.lastCompletedAt ?? null,
-          lastResetAt: existing?.lastResetAt ?? new Date(),
-          nextResetAt: existing?.nextResetAt ?? new Date(),
-          createdAt: existing?.createdAt ?? new Date(),
-          updatedAt: new Date(),
-          ...notificationFields,
-        };
-
-        // Railway first. Android only when switch/time changed (and must succeed).
         saved = await updateRecurringTask(boundTaskId, {
           ...payload,
           status: current.status,
         });
 
         if (reminderScheduleChanged) {
-          await syncNativeOneTask({
-            ...optimistic,
-            ...saved,
-            ...notificationFields,
-            title: trimmedTitle,
-          });
           scheduleBaselineRef.current = scheduleAfter;
         }
       } else {
@@ -299,10 +241,6 @@ export default function RecurringTaskFormModal({
         };
         writeRecurringTaskToCaches(queryClient, accessToken, createdMerged);
 
-        // Switch to edit before Android — retries must update, not create again.
-        if (reminderScheduleChanged) {
-          nativeSchedulePendingRef.current = true;
-        }
         hydratedTaskIdRef.current = createdMerged.id;
         hydratedUpdatedAtRef.current = new Date(
           createdMerged.updatedAt,
@@ -311,12 +249,13 @@ export default function RecurringTaskFormModal({
         onCreated?.(createdMerged.id);
 
         if (reminderScheduleChanged) {
-          await syncNativeOneTask(createdMerged);
-          nativeSchedulePendingRef.current = false;
           scheduleBaselineRef.current = scheduleAfter;
         }
 
-        return createdMerged;
+        return {
+          task: createdMerged,
+          reminderScheduleChanged,
+        };
       }
 
       writeRecurringTaskToCaches(queryClient, accessToken, {
@@ -324,23 +263,22 @@ export default function RecurringTaskFormModal({
         ...notificationFields,
         title: trimmedTitle,
       });
-      return saved;
+      return { task: saved, reminderScheduleChanged };
     },
-    onSuccess: () => {
+    onSuccess: result => {
+      if (result.reminderScheduleChanged) {
+        scheduleReminderOutboxAfterChange({
+          queryClient,
+          accessToken,
+          t,
+        });
+      }
       onSaved();
       onClose();
     },
     onError: async err => {
       if (err instanceof Error && err.message === 'empty') {
         setError(t('recurring.form.titleRequired'));
-        return;
-      }
-
-      if (
-        err instanceof Error &&
-        err.message.startsWith('reminder-')
-      ) {
-        setError(t('recurring.form.reminderPersistError'));
         return;
       }
 

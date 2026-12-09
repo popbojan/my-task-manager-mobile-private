@@ -299,8 +299,7 @@ export const en: Record<TranslationKey, string> = {
   'recurring.form.notificationPermissionBefore':
     'Please allow notifications in ',
   'recurring.form.notificationPermissionLink': 'system settings',
-  'recurring.form.notificationPermissionAfter':
-    ' so reminders can arrive.',
+  'recurring.form.notificationPermissionAfter': ' so reminders can arrive.',
   'recurring.form.notificationAlarmBefore':
     'Please allow Alarms & reminders in ',
   'recurring.form.notificationAlarmLink': 'system settings',
@@ -312,14 +311,12 @@ export const en: Record<TranslationKey, string> = {
     'Turn the switch on to get a daily reminder on your phone.',
   'recurring.form.notificationImmediateHint':
     'Reminder is saved immediately. Independent of Save/Cancel.',
-  'recurring.form.reminderPersistError':
-    'Could not save the reminder.',
+  'recurring.form.reminderPersistError': 'Could not save the reminder.',
   'recurring.form.reminderDiscardTitle': 'Reminder already saved',
   'recurring.form.reminderDiscardBody':
     'You changed the reminder. It is already saved on your phone. Keep this change?',
   'recurring.form.reminderDiscardKeep': 'Close anyway',
-  'recurring.form.reminderDiscardReset':
-    'Reset reminder and close',
+  'recurring.form.reminderDiscardReset': 'Reset reminder and close',
   'recurring.reminder.channelName': 'Daily reminders',
   'recurring.reminder.singleTitle': 'Time for {{title}}',
   'recurring.reminder.singleBody': 'A good moment to get started.',
@@ -535,13 +532,10 @@ export const en: Record<TranslationKey, string> = {
     'Once a day we remind you to open the Today page and check whether you’ve already finished everything.',
   'profile.notifications.reminderLabel': 'Daily reminder',
   'profile.notifications.timeA11y': 'Choose reminder time',
-  'profile.notifications.permissionBefore':
-    'Please allow notifications in ',
+  'profile.notifications.permissionBefore': 'Please allow notifications in ',
   'profile.notifications.permissionLink': 'system settings',
-  'profile.notifications.permissionAfter':
-    ' so the reminder can arrive.',
-  'profile.notifications.alarmBefore':
-    'Please allow Alarms & reminders in ',
+  'profile.notifications.permissionAfter': ' so the reminder can arrive.',
+  'profile.notifications.alarmBefore': 'Please allow Alarms & reminders in ',
   'profile.notifications.alarmLink': 'system settings',
   'profile.notifications.alarmAfter':
     ', otherwise the reminder may not fire on time.',
@@ -551,10 +545,9 @@ export const en: Record<TranslationKey, string> = {
     'You can still pick a time. Turn the switch on when you want the reminder.',
   'profile.notifications.saveError':
     'Could not save the reminder. Please try again.',
-  'profile.notifications.reminderTitle': 'Quick look at Today?',
+  'profile.notifications.reminderTitle': 'All done already?',
   'profile.notifications.reminderBody':
-    'Open the Today page and check whether you’ve already finished everything.',
-
+    'Take a look at your progress for today.',
 
   'profile.helpMenu.title': 'Help',
   'profile.helpMenu.viewIntroduction': 'How it works',

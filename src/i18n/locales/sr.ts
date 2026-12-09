@@ -297,13 +297,10 @@ export const sr: Record<TranslationKey, string> = {
   'recurring.form.error': 'Čuvanje nije uspelo.',
   'recurring.form.notificationLabel': 'Dnevni podsetnik',
   'recurring.form.notificationTimeA11y': 'Izaberi vreme podsetnika',
-  'recurring.form.notificationPermissionBefore':
-    'Dozvoli obaveštenja u ',
+  'recurring.form.notificationPermissionBefore': 'Dozvoli obaveštenja u ',
   'recurring.form.notificationPermissionLink': 'sistemskim podešavanjima',
-  'recurring.form.notificationPermissionAfter':
-    ' da bi podsetnici stigli.',
-  'recurring.form.notificationAlarmBefore':
-    'Dozvoli Alarme i podsetnike u ',
+  'recurring.form.notificationPermissionAfter': ' da bi podsetnici stigli.',
+  'recurring.form.notificationAlarmBefore': 'Dozvoli Alarme i podsetnike u ',
   'recurring.form.notificationAlarmLink': 'sistemskim podešavanjima',
   'recurring.form.notificationAlarmAfter':
     ', inače podsetnik možda neće stići na vreme.',
@@ -313,14 +310,12 @@ export const sr: Record<TranslationKey, string> = {
     'Uključi prekidač da dobijaš dnevni podsetnik na telefonu.',
   'recurring.form.notificationImmediateHint':
     'Podsetnik se čuva odmah. Nezavisno od Sačuvaj/Otkaži.',
-  'recurring.form.reminderPersistError':
-    'Podsetnik nije sačuvan.',
+  'recurring.form.reminderPersistError': 'Podsetnik nije sačuvan.',
   'recurring.form.reminderDiscardTitle': 'Podsetnik je već sačuvan',
   'recurring.form.reminderDiscardBody':
     'Promenio/la si podsetnik. Već je sačuvan na telefonu. Zadržati ovu promenu?',
   'recurring.form.reminderDiscardKeep': 'Ipak zatvori',
-  'recurring.form.reminderDiscardReset':
-    'Vrati podsetnik i zatvori',
+  'recurring.form.reminderDiscardReset': 'Vrati podsetnik i zatvori',
   'recurring.reminder.channelName': 'Dnevni podsetnici',
   'recurring.reminder.singleTitle': 'Vreme je za: {{title}}',
   'recurring.reminder.singleBody': 'Dobar trenutak da kreneš.',
@@ -539,13 +534,10 @@ export const sr: Record<TranslationKey, string> = {
     'Jednom dnevno podsećamo te da otvoriš stranicu Danas i proveriš da li si već sve završio.',
   'profile.notifications.reminderLabel': 'Dnevni podsetnik',
   'profile.notifications.timeA11y': 'Izaberi vreme podsetnika',
-  'profile.notifications.permissionBefore':
-    'Dozvoli obaveštenja u ',
+  'profile.notifications.permissionBefore': 'Dozvoli obaveštenja u ',
   'profile.notifications.permissionLink': 'sistemskim podešavanjima',
-  'profile.notifications.permissionAfter':
-    ' da bi podsetnik mogao da stigne.',
-  'profile.notifications.alarmBefore':
-    'Dozvoli Alarme i podsetnike u ',
+  'profile.notifications.permissionAfter': ' da bi podsetnik mogao da stigne.',
+  'profile.notifications.alarmBefore': 'Dozvoli Alarme i podsetnike u ',
   'profile.notifications.alarmLink': 'sistemskim podešavanjima',
   'profile.notifications.alarmAfter':
     ', inače podsetnik možda neće stići na vreme.',
@@ -553,12 +545,10 @@ export const sr: Record<TranslationKey, string> = {
     'Prekidač uključen: svaki dan u {{time}} dobijaš podsetnik na telefonu.',
   'profile.notifications.disabledHint':
     'Vreme i dalje možeš da izabereš. Uključi prekidač kad želiš podsetnik.',
-  'profile.notifications.saveError':
-    'Podsetnik nije sačuvan. Pokušaj ponovo.',
-  'profile.notifications.reminderTitle': 'Brzo pogledaj Danas?',
+  'profile.notifications.saveError': 'Podsetnik nije sačuvan. Pokušaj ponovo.',
+  'profile.notifications.reminderTitle': 'Već sve završio?',
   'profile.notifications.reminderBody':
-    'Otvori stranicu Danas i proveri da li si već sve završio.',
-
+    'Baci pogled na svoj današnji napredak.',
 
   'profile.helpMenu.title': 'Pomoć',
   'profile.helpMenu.viewIntroduction': 'Kako funkcioniše',

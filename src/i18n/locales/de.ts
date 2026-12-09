@@ -15,7 +15,8 @@ export const de = {
   'header.logout': 'Abmelden',
   'header.logout.confirmTitle': 'Abmeldung',
   'header.logout.confirmQuestion': 'Möchtest du dich abmelden?',
-  'header.logout.confirmBody': 'Deine Aufgaben und Fortschritte bleiben gespeichert.',
+  'header.logout.confirmBody':
+    'Deine Aufgaben und Fortschritte bleiben gespeichert.',
   'header.accountMenu.open': 'Einstellungen',
   'login.accountDeletedTitle': 'Ihr Konto wurde dauerhaft gelöscht.',
   'login.accountDeletedNewAccountNote':
@@ -324,7 +325,8 @@ export const de = {
   'recurring.reminder.singleTitle': 'Zeit für {{title}}',
   'recurring.reminder.singleBody': 'Ein guter Moment, um loszulegen.',
   'recurring.reminder.multiTitle': 'Zeit für deine Aufgaben',
-  'recurring.reminder.multiBody': '{{titles}} — ein guter Moment, um loszulegen.',
+  'recurring.reminder.multiBody':
+    '{{titles}} — ein guter Moment, um loszulegen.',
   'tasks.sectionTitle': 'AUFGABEN',
   'tasks.loading': 'Lade Aufgaben…',
   'tasks.loadingTask': 'Lade Aufgabe…',
@@ -537,7 +539,7 @@ export const de = {
     'Premium-Status, Kauf und Wiederherstellung',
   'profile.accountMenu.notifications': 'Benachrichtigungen',
   'profile.accountMenu.notificationsHint':
-    'Tägliche Erinnerung, die Heute-Seite zu prüfen',
+    'Lass dich an deine täglichen Aufgaben erinnern.',
   'profile.notifications.intro':
     'Einmal am Tag erinnern wir dich, die Heute-Seite zu öffnen und zu prüfen, ob du alles schon erledigt hast.',
   'profile.notifications.reminderLabel': 'Tages-Erinnerung',
@@ -558,15 +560,14 @@ export const de = {
     'Uhrzeit kannst du trotzdem wählen. Schalter an, wenn die Erinnerung aktiv sein soll.',
   'profile.notifications.saveError':
     'Erinnerung konnte nicht gespeichert werden. Bitte erneut versuchen.',
-  'profile.notifications.reminderTitle': 'Kurz auf Heute schauen?',
+  'profile.notifications.reminderTitle': 'Schon alles erledigt?',
   'profile.notifications.reminderBody':
-    'Öffne die Heute-Seite und prüfe, ob du alles schon erledigt hast.',
-
+    'Schau dir deinen heutigen Fortschritt an.',
 
   'profile.helpMenu.title': 'Hilfe',
   'profile.helpMenu.viewIntroduction': "So funktioniert's",
   'profile.helpMenu.viewIntroductionHint':
-    'Die App in sechs kurzen Schritten kennenlernen.',
+    'Lerne die App in sechs Schritten kennen.',
   'profile.legalMenu.title': 'Rechtliches',
   'profile.legalMenu.privacy': 'Datenschutz',
   'profile.legalMenu.impressum': 'Impressum / Kontakt',

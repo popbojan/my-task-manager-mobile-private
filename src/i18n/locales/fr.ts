@@ -17,7 +17,8 @@ export const fr: Record<TranslationKey, string> = {
   'header.logout': 'Se déconnecter',
   'header.logout.confirmTitle': 'Déconnexion',
   'header.logout.confirmQuestion': 'Veux-tu te déconnecter ?',
-  'header.logout.confirmBody': 'Tes tâches et tes progrès resteront enregistrés.',
+  'header.logout.confirmBody':
+    'Tes tâches et tes progrès resteront enregistrés.',
   'header.accountMenu.open': 'Paramètres',
   'login.accountDeletedTitle': 'Votre compte a été définitivement supprimé.',
   'login.accountDeletedNewAccountNote':
@@ -303,8 +304,7 @@ export const fr: Record<TranslationKey, string> = {
   'recurring.form.notificationPermissionBefore':
     'Autorise les notifications dans les ',
   'recurring.form.notificationPermissionLink': 'réglages système',
-  'recurring.form.notificationPermissionAfter':
-    ' pour recevoir les rappels.',
+  'recurring.form.notificationPermissionAfter': ' pour recevoir les rappels.',
   'recurring.form.notificationAlarmBefore':
     'Autorise Alarmes et rappels dans les ',
   'recurring.form.notificationAlarmLink': 'réglages système',
@@ -316,14 +316,12 @@ export const fr: Record<TranslationKey, string> = {
     'Active l’interrupteur pour recevoir un rappel quotidien sur ton téléphone.',
   'recurring.form.notificationImmediateHint':
     'Le rappel est enregistré tout de suite. Indépendamment de Enregistrer/Annuler.',
-  'recurring.form.reminderPersistError':
-    'Impossible d’enregistrer le rappel.',
+  'recurring.form.reminderPersistError': 'Impossible d’enregistrer le rappel.',
   'recurring.form.reminderDiscardTitle': 'Rappel déjà enregistré',
   'recurring.form.reminderDiscardBody':
     'Tu as modifié le rappel. Il est déjà enregistré sur le téléphone. Garder ce changement ?',
   'recurring.form.reminderDiscardKeep': 'Fermer quand même',
-  'recurring.form.reminderDiscardReset':
-    'Réinitialiser le rappel et fermer',
+  'recurring.form.reminderDiscardReset': 'Réinitialiser le rappel et fermer',
   'recurring.reminder.channelName': 'Rappels quotidiens',
   'recurring.reminder.singleTitle': 'C’est l’heure : {{title}}',
   'recurring.reminder.singleBody': 'Un bon moment pour t’y mettre.',
@@ -553,8 +551,7 @@ export const fr: Record<TranslationKey, string> = {
   'profile.notifications.permissionLink': 'réglages système',
   'profile.notifications.permissionAfter':
     ' pour que le rappel puisse arriver.',
-  'profile.notifications.alarmBefore':
-    'Autorise Alarmes et rappels dans les ',
+  'profile.notifications.alarmBefore': 'Autorise Alarmes et rappels dans les ',
   'profile.notifications.alarmLink': 'réglages système',
   'profile.notifications.alarmAfter':
     ', sinon le rappel peut ne pas arriver à l’heure.',
@@ -564,10 +561,9 @@ export const fr: Record<TranslationKey, string> = {
     'Tu peux quand même choisir l’heure. Active l’interrupteur quand tu veux le rappel.',
   'profile.notifications.saveError':
     'Impossible d’enregistrer le rappel. Réessaie.',
-  'profile.notifications.reminderTitle': 'Un coup d’œil sur Aujourd’hui ?',
+  'profile.notifications.reminderTitle': 'Déjà tout terminé ?',
   'profile.notifications.reminderBody':
-    'Ouvre la page Aujourd’hui et vérifie si tu as déjà tout terminé.',
-
+    'Jette un œil à ta progression du jour.',
 
   'profile.helpMenu.title': 'Aide',
   'profile.helpMenu.viewIntroduction': 'Comment ça marche',

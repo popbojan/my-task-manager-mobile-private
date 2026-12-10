@@ -529,7 +529,7 @@ export const sr: Record<TranslationKey, string> = {
   'profile.accountMenu.subscriptionHint': 'Premium status, kupovina i povraćaj',
   'profile.accountMenu.notifications': 'Obaveštenja',
   'profile.accountMenu.notificationsHint':
-    'Dnevni podsetnik da proveriš stranicu Danas',
+      'Podseti se na svoje dnevne zadatke.',
   'profile.notifications.intro':
     'Jednom dnevno podsećamo te da otvoriš stranicu Danas i proveriš da li si već sve završio.',
   'profile.notifications.reminderLabel': 'Dnevni podsetnik',

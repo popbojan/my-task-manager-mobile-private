@@ -541,7 +541,7 @@ export const fr: Record<TranslationKey, string> = {
     'Statut Premium, achat et restauration',
   'profile.accountMenu.notifications': 'Notifications',
   'profile.accountMenu.notificationsHint':
-    'Rappel quotidien pour vérifier la page Aujourd’hui',
+      'Fais-toi rappeler tes tâches quotidiennes.',
   'profile.notifications.intro':
     'Une fois par jour, on te rappelle d’ouvrir la page Aujourd’hui et de vérifier si tu as déjà tout terminé.',
   'profile.notifications.reminderLabel': 'Rappel du jour',

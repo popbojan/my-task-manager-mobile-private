@@ -527,7 +527,7 @@ export const en: Record<TranslationKey, string> = {
     'Premium status, purchase and restore',
   'profile.accountMenu.notifications': 'Notifications',
   'profile.accountMenu.notificationsHint':
-    'Daily reminder to check the Today page',
+      'Get reminded about your daily tasks.',
   'profile.notifications.intro':
     'Once a day we remind you to open the Today page and check whether you’ve already finished everything.',
   'profile.notifications.reminderLabel': 'Daily reminder',

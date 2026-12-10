@@ -15,7 +15,7 @@ import { RecurringTaskStatus } from '@/api/generated';
 import { authApi } from '@/api/authClient';
 import { useAuth } from '@/auth/AuthContext';
 import { historyMonthQueryKey } from '@/history/historyQueryKeys';
-import { isHistoryResponseForCalendarDate } from '@/history/historyResponseCalendarDate';
+import { resolveHistoryResponseForDisplay } from '@/history/historyResponseCalendarDate';
 import { useCurrentCalendarDate } from '@/history/useCurrentCalendarDate';
 import { useLanguage } from '@/i18n/LanguageProvider';
 import AppBrandHeader from '@/components/AppBrandHeader';
@@ -111,10 +111,13 @@ export default function ProgressScreen({ onOpenSubscription }: ProgressScreenPro
       return new Map();
     }
 
-    const days = historyMonthQueries.flatMap(query =>
-      isHistoryResponseForCalendarDate(query.data, calendarDate)
-        ? (query.data?.days ?? [])
-        : [],
+    const days = historyMonthQueries.flatMap(
+      query =>
+        resolveHistoryResponseForDisplay({
+          data: query.data,
+          calendarDate,
+          dataUpdatedAt: query.dataUpdatedAt,
+        })?.days ?? [],
     );
     return indexHistoryDaysByDate(days);
   }, [calendarDate, hasPremiumAccess, historyMonthQueries]);

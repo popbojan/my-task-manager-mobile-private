@@ -15,7 +15,7 @@ import { authApi } from '@/api/authClient';
 import { useAuth } from '@/auth/AuthContext';
 import AppBrandHeader from '@/components/AppBrandHeader';
 import { historyMonthQueryKey } from '@/history/historyQueryKeys';
-import { isHistoryResponseForCalendarDate } from '@/history/historyResponseCalendarDate';
+import { resolveHistoryResponseForDisplay } from '@/history/historyResponseCalendarDate';
 import { useCurrentCalendarDate } from '@/history/useCurrentCalendarDate';
 import { useRefetchHistoryOnTabFocus } from '@/history/useRefetchHistoryOnTabFocus';
 import { useLanguage } from '@/i18n/LanguageProvider';
@@ -129,15 +129,11 @@ export default function HistoryScreen({
 
   // Prefer the server's "today" (post-reset). Ignore client-cached payloads whose
   // today is behind the local calendar day (pre-midnight live row).
-  const historyData = isHistoryResponseForCalendarDate(
-    historyQuery.data,
-    queryCalendarDate,
-  )
-    ? historyQuery.data
-    : historyQuery.data &&
-        formatApiCalendarDate(historyQuery.data.today) > queryCalendarDate
-      ? historyQuery.data
-      : undefined;
+  const historyData = resolveHistoryResponseForDisplay({
+    data: historyQuery.data,
+    calendarDate: queryCalendarDate,
+    dataUpdatedAt: historyQuery.dataUpdatedAt,
+  });
   const today = historyData
     ? formatApiCalendarDate(historyData.today)
     : hasPremiumAccess

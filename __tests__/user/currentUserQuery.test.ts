@@ -38,6 +38,7 @@ jest.mock('@/device/deviceSystemInfo', () => ({
 
 jest.mock('@/user/deviceTimezone', () => ({
   getDeviceTimezone: jest.fn(() => 'Pacific/Auckland'),
+  refreshDeviceTimezone: jest.fn(async () => 'Pacific/Auckland'),
 }));
 
 jest.mock('@/user/mobileAppVersion', () => ({
@@ -55,7 +56,11 @@ jest.mock('@/notifications/dailyOpenTasksReminderPrefs', () => ({
 import { QueryClient } from '@tanstack/react-query';
 import { authApi } from '@/api/authClient';
 import { Language, type User, type UserDevice } from '@/api/generated';
-import { loadCurrentUserWithTimezoneSync } from '@/user/currentUserQuery';
+import {
+  loadCurrentUserWithTimezoneSync,
+  syncDevicePreferencesIfNeeded,
+} from '@/user/currentUserQuery';
+import { getDeviceTimezone } from '@/user/deviceTimezone';
 
 const getCurrentUser = authApi.getCurrentUser as jest.Mock;
 const updateUserPreferences = authApi.updateUserPreferences as jest.Mock;
@@ -221,5 +226,49 @@ describe('loadCurrentUserWithTimezoneSync', () => {
     await loadCurrentUserWithTimezoneSync(queryClient, 'token');
 
     expect(updateUserPreferences).not.toHaveBeenCalled();
+  });
+
+  it('does not drop a newer device timezone while an older sync is in flight', async () => {
+    const preferences = (timezone: string) => ({
+      language: Language.De,
+      timezone,
+      personalIntroSeenAt: null,
+      mobileOnboardingSeenAt: null,
+      webOnboardingSeenAt: null,
+      personalFocusTaskName: null,
+      personalFocusMotivation: null,
+      device: baseDevice,
+    });
+
+    let releaseFirst: (value: unknown) => void = () => undefined;
+    updateUserPreferences
+      .mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            releaseFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(preferences('Europe/Berlin'));
+
+    const device = getDeviceTimezone as jest.Mock;
+    device.mockReturnValue('Pacific/Auckland');
+    const first = syncDevicePreferencesIfNeeded(queryClient, 'token', baseUser);
+
+    // User flips the phone zone again while the first PATCH is still running.
+    await Promise.resolve();
+    device.mockReturnValue('Europe/Berlin');
+    const second = syncDevicePreferencesIfNeeded(queryClient, 'token', baseUser);
+
+    releaseFirst(preferences('Pacific/Auckland'));
+    await first;
+    const result = await second;
+
+    expect(updateUserPreferences).toHaveBeenCalledTimes(2);
+    expect(updateUserPreferences).toHaveBeenLastCalledWith({
+      updateUserPreferencesRequest: { timezone: 'Europe/Berlin' },
+      ...fullDeviceHeaders,
+    });
+    expect(result.timezone).toBe('Europe/Berlin');
+    device.mockReturnValue('Pacific/Auckland');
   });
 });

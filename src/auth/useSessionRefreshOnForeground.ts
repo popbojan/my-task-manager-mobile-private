@@ -5,7 +5,11 @@ import { useAuth } from '@/auth/AuthContext';
 import { refreshAccessSession } from '@/auth/refreshAccessSession';
 import { scheduleReminderOutboxAfterChange } from '@/notifications/scheduleReminderOutboxAfterChange';
 import { useLanguage } from '@/i18n/LanguageProvider';
-import { syncCachedDevicePreferencesIfNeeded } from '@/user/currentUserQuery';
+import {
+  currentUserQueryKey,
+  loadCurrentUserWithTimezoneSync,
+  syncCachedDevicePreferencesIfNeeded,
+} from '@/user/currentUserQuery';
 import { withTimeout } from '@/utils/withTimeout';
 
 /** Avoid hammering refresh on quick app switches. */
@@ -26,7 +30,9 @@ function readInitialAppState(): AppStateStatus {
 
 /**
  * Re-issues the access token when the app returns to the foreground, then
- * syncs device app/OS version only when they differ from cached User.device.
+ * re-reads the user and syncs timezone / app / OS version when they differ
+ * from this device. Timezone changes are also synced when the token refresh is
+ * throttled.
  */
 export function useSessionRefreshOnForeground(enabled: boolean): void {
   const queryClient = useQueryClient();
@@ -53,12 +59,33 @@ export function useSessionRefreshOnForeground(enabled: boolean): void {
         return;
       }
 
-      if (!accessTokenRef.current || refreshInFlightRef.current) {
+      if (!accessTokenRef.current) {
         return;
       }
 
       const now = Date.now();
-      if (now - lastRefreshAtRef.current < MIN_FOREGROUND_REFRESH_MS) {
+      if (
+        refreshInFlightRef.current ||
+        now - lastRefreshAtRef.current < MIN_FOREGROUND_REFRESH_MS
+      ) {
+        // The token refresh is throttled, but a phone timezone change must not
+        // be: flipping the system zone and coming back within 30 s used to be
+        // ignored completely. Cheap local compare, PATCH only when it differs.
+        void withTimeout(
+          syncCachedDevicePreferencesIfNeeded(
+            queryClient,
+            accessTokenRef.current,
+          ),
+          FOREGROUND_DEVICE_SYNC_TIMEOUT_MS,
+        )
+          .then(() => {
+            scheduleReminderOutboxAfterChange({
+              queryClient,
+              accessToken: accessTokenRef.current,
+              t,
+            });
+          })
+          .catch(() => undefined);
         return;
       }
 
@@ -74,15 +101,23 @@ export function useSessionRefreshOnForeground(enabled: boolean): void {
         }),
         FOREGROUND_REFRESH_TIMEOUT_MS,
       )
-        .then(() =>
-          withTimeout(
-            syncCachedDevicePreferencesIfNeeded(
-              queryClient,
-              accessTokenRef.current,
-            ),
+        .then(refreshedToken => {
+          // The ref only updates on the next render — prefer the new token.
+          const token = refreshedToken ?? accessTokenRef.current;
+          if (!token) {
+            return undefined;
+          }
+          // Fresh GET /users/me (not just the cache): a timezone changed on the
+          // web must not hide a phone change that equals the stale cached value.
+          return withTimeout(
+            queryClient.fetchQuery({
+              queryKey: currentUserQueryKey(token),
+              queryFn: () => loadCurrentUserWithTimezoneSync(queryClient, token),
+              staleTime: 0,
+            }),
             FOREGROUND_DEVICE_SYNC_TIMEOUT_MS,
-          ),
-        )
+          );
+        })
         .then(() => {
           scheduleReminderOutboxAfterChange({
             queryClient,

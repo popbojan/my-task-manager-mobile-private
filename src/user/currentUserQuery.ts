@@ -9,7 +9,10 @@ import {
   saveDailyOpenTasksReminderPrefs,
 } from '@/notifications/dailyOpenTasksReminderPrefs';
 import { requestReminderCommandOutboxSync } from '@/notifications/reminderOutboxRequests';
-import { getDeviceTimezone } from '@/user/deviceTimezone';
+import {
+  getDeviceTimezone,
+  refreshDeviceTimezone,
+} from '@/user/deviceTimezone';
 import { getMobileAppVersion } from '@/user/mobileAppVersion';
 import { shouldUpdateDeviceTimezone } from '@/user/shouldUpdateDeviceTimezone';
 import {
@@ -66,7 +69,11 @@ export async function syncDevicePreferencesIfNeeded(
   user: User,
 ): Promise<User> {
   if (deviceSyncInFlight) {
-    return deviceSyncInFlight;
+    // The running sync may carry an OLDER device value (e.g. the user flipped
+    // the phone timezone again meanwhile). Wait, then re-evaluate against the
+    // result instead of dropping the newer change.
+    const settledUser = await deviceSyncInFlight;
+    return syncDevicePreferencesIfNeeded(queryClient, accessToken, settledUser);
   }
 
   deviceSyncInFlight = (async () => {
@@ -140,6 +147,8 @@ export async function loadCurrentUserWithTimezoneSync(
   queryClient: QueryClient,
   accessToken: string | null,
 ): Promise<User> {
+  // Hermes caches the zone — read the real system value before comparing.
+  await refreshDeviceTimezone();
   const deviceHeaders = await getCurrentUserDeviceHeaders();
   const user = await authApi.getCurrentUser(deviceHeaders);
 
@@ -163,6 +172,8 @@ export async function syncCachedDevicePreferencesIfNeeded(
   if (!accessToken) {
     return;
   }
+
+  await refreshDeviceTimezone();
 
   const cached = queryClient.getQueryData<User>(
     currentUserQueryKey(accessToken),

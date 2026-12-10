@@ -3,11 +3,10 @@ import {
   readBlockStoreDeviceId,
   writeBlockStoreDeviceId,
 } from '@/device/deviceIdBlockStore';
+import { markPendingReminderReconcile } from '@/device/pendingReminderReconcile';
 import { logMonitoringEvent } from '@/monitoring/appMonitoring';
 
 const STORAGE_KEY = '@mtm/device-id';
-/** Set when the id came back from Block Store after local storage was empty (reinstall). */
-const RECOVERED_FLAG_KEY = '@mtm/device-id-recovered';
 
 type DeviceIdReason =
   | 'first_launch'
@@ -108,7 +107,7 @@ export async function getOrCreateDeviceId(): Promise<string> {
       mirroredDeviceId = restored;
       await persistDeviceId(restored);
       if (local.status === 'missing') {
-        await markDeviceIdRecovered();
+        await markPendingReminderReconcile('restored', restored);
       }
       trackDeviceIdSource('restored_from_block_store');
       return restored;
@@ -120,6 +119,7 @@ export async function getOrCreateDeviceId(): Promise<string> {
       // Only persist when we KNOW nothing was stored. After a read error the
       // old id may still exist — keep this one in memory for the session.
       await persistDeviceId(next);
+      await markPendingReminderReconcile('new_id', next);
     }
     mirrorToBlockStore(next);
     trackDeviceIdSource(
@@ -145,32 +145,8 @@ export async function rotateDeviceId(): Promise<string> {
 
   await persistDeviceId(next);
   await writeBlockStoreDeviceId(next);
-  await clearDeviceIdRecoveredFlag();
+  // Old local alarms belong to the previous id — adopt or drop them (background).
+  await markPendingReminderReconcile('new_id', next);
   trackDeviceIdSource('conflict_rotation');
   return next;
-}
-
-async function markDeviceIdRecovered(): Promise<void> {
-  try {
-    await AsyncStorage.setItem(RECOVERED_FLAG_KEY, '1');
-  } catch {
-    // ignore
-  }
-}
-
-/** True after a reinstall that got its previous id back from Block Store (until cleared). */
-export async function wasDeviceIdRecoveredFromBlockStore(): Promise<boolean> {
-  try {
-    return (await AsyncStorage.getItem(RECOVERED_FLAG_KEY)) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export async function clearDeviceIdRecoveredFlag(): Promise<void> {
-  try {
-    await AsyncStorage.removeItem(RECOVERED_FLAG_KEY);
-  } catch {
-    // ignore
-  }
 }

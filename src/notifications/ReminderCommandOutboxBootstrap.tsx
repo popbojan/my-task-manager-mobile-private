@@ -3,11 +3,11 @@ import { AppState, type AppStateStatus } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/auth/AuthContext';
 import {
-  clearDeviceIdRecoveredFlag,
-  wasDeviceIdRecoveredFromBlockStore,
-} from '@/device/deviceId';
+  clearPendingReminderReconcile,
+  getPendingReminderReconcile,
+} from '@/device/pendingReminderReconcile';
 import { useLanguage } from '@/i18n/LanguageProvider';
-import { reconcileRemindersAfterDeviceRecovery } from '@/notifications/reconcileRemindersAfterDeviceRecovery';
+import { reconcileRemindersForDevice } from '@/notifications/reconcileRemindersForDevice';
 import {
   scheduleReminderCommandOutboxSync,
   stopReminderCommandOutboxProcessing,
@@ -37,8 +37,8 @@ export default function ReminderCommandOutboxBootstrap() {
   const { t } = useLanguage();
   const subscriptionQuery = useSubscriptionAccess();
   const hasPremiumAccess = subscriptionQuery.data?.hasPremiumAccess ?? false;
-  const subscriptionReady =
-    !subscriptionQuery.isLoading && subscriptionQuery.isFetched;
+  // Only a SUCCESSFUL read counts — on error we must not treat premium as lost.
+  const subscriptionReady = subscriptionQuery.isSuccess;
   const appStateRef = useRef<AppStateStatus>(readInitialAppState());
   const tRef = useRef(t);
   const premiumRef = useRef(hasPremiumAccess);
@@ -72,32 +72,35 @@ export default function ReminderCommandOutboxBootstrap() {
     };
   }, [accessToken, schedule]);
 
-  // Reinstall with a restored installation id: the server still has this
-  // device's reminders ON but the local alarms are gone — rebuild them once.
+  // Installation id changed / restored: make the local alarms match this
+  // device's server state. Background only — waits for a UI-idle window before
+  // every native write, never awaited by any screen.
   useEffect(() => {
-    if (!accessToken || !subscriptionReady || !hasPremiumAccess) {
+    if (!accessToken || !subscriptionReady) {
       return;
     }
 
     let cancelled = false;
     const timer = setTimeout(() => {
       void (async () => {
-        if (!(await wasDeviceIdRecoveredFromBlockStore()) || cancelled) {
+        const pending = await getPendingReminderReconcile();
+        if (!pending || cancelled) {
           return;
         }
 
-        await reconcileRemindersAfterDeviceRecovery(
+        const completed = await reconcileRemindersForDevice(
           {
             queryClient,
             accessToken,
             t: (key, params) => tRef.current(key, params),
-            hasPremiumAccess: true,
+            hasPremiumAccess,
           },
+          pending.mode,
           () => cancelled,
         );
 
-        if (!cancelled) {
-          await clearDeviceIdRecoveredFlag();
+        if (completed && !cancelled) {
+          await clearPendingReminderReconcile(pending);
         }
       })().catch(() => undefined);
     }, 4_000);

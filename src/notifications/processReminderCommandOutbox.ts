@@ -97,14 +97,14 @@ export function deferReminderCommandOutboxForUi(
   }
 }
 
-async function waitUntilUiAllowsNative(runGeneration: number): Promise<void> {
+async function waitUntilUiAllows(shouldAbort: () => boolean): Promise<void> {
   if (IS_JEST) {
     return;
   }
 
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
-    if (runGeneration !== generation) {
+    if (shouldAbort()) {
       return;
     }
     const remaining = msUntilUiQuiet();
@@ -117,6 +117,22 @@ async function waitUntilUiAllowsNative(runGeneration: number): Promise<void> {
     }
     await delay(Math.min(250, remaining));
   }
+}
+
+async function waitUntilUiAllowsNative(runGeneration: number): Promise<void> {
+  return waitUntilUiAllows(() => runGeneration !== generation);
+}
+
+/**
+ * Same UI-quiet gate as the outbox, for other background Notifee work
+ * (device-id reminder reconcile). Resolves when the UI is idle + app active
+ * (or after 30 s / when `isCancelled` flips); then yields one tick.
+ */
+export async function waitForReminderNativeWindow(
+  isCancelled: () => boolean,
+): Promise<void> {
+  await waitUntilUiAllows(isCancelled);
+  await yieldToUi();
 }
 
 async function isOutboxRevisionMismatch(error: unknown): Promise<boolean> {

@@ -26,8 +26,6 @@ function loadDeviceId() {
   return require('@/device/deviceId') as {
     getOrCreateDeviceId: () => Promise<string>;
     rotateDeviceId: () => Promise<string>;
-    wasDeviceIdRecoveredFromBlockStore: () => Promise<boolean>;
-    clearDeviceIdRecoveredFlag: () => Promise<void>;
   };
 }
 
@@ -63,8 +61,7 @@ describe('getOrCreateDeviceId', () => {
   it('creates and persists a new id when nothing is stored anywhere', async () => {
     const AsyncStorage = loadStorage();
     AsyncStorage.getItem.mockResolvedValue(null);
-    const { getOrCreateDeviceId, wasDeviceIdRecoveredFromBlockStore } =
-      loadDeviceId();
+    const { getOrCreateDeviceId } = loadDeviceId();
 
     const first = await getOrCreateDeviceId();
     const second = await getOrCreateDeviceId();
@@ -74,8 +71,10 @@ describe('getOrCreateDeviceId', () => {
     expect(second).toBe(first);
     expect(AsyncStorage.setItem).toHaveBeenCalledWith('@mtm/device-id', first);
     expect(mockWriteBlockStore).toHaveBeenCalledWith(first);
-    AsyncStorage.getItem.mockResolvedValue(null);
-    await expect(wasDeviceIdRecoveredFromBlockStore()).resolves.toBe(false);
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith(
+      '@mtm/reminder-reconcile-pending',
+      `new_id:${first}`,
+    );
   });
 
   it('restores the previous id from Block Store after a reinstall', async () => {
@@ -90,8 +89,8 @@ describe('getOrCreateDeviceId', () => {
       'old-install-id',
     );
     expect(AsyncStorage.setItem).toHaveBeenCalledWith(
-      '@mtm/device-id-recovered',
-      '1',
+      '@mtm/reminder-reconcile-pending',
+      'restored:old-install-id',
     );
   });
 
@@ -117,8 +116,8 @@ describe('getOrCreateDeviceId', () => {
 
     await expect(getOrCreateDeviceId()).resolves.toBe('block-store-id');
     expect(AsyncStorage.setItem).not.toHaveBeenCalledWith(
-      '@mtm/device-id-recovered',
-      '1',
+      '@mtm/reminder-reconcile-pending',
+      expect.anything(),
     );
   });
 
@@ -133,8 +132,9 @@ describe('getOrCreateDeviceId', () => {
     expect(rotated).not.toBe('old-id');
     expect(AsyncStorage.setItem).toHaveBeenCalledWith('@mtm/device-id', rotated);
     expect(mockWriteBlockStore).toHaveBeenLastCalledWith(rotated);
-    expect(AsyncStorage.removeItem).toHaveBeenCalledWith(
-      '@mtm/device-id-recovered',
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith(
+      '@mtm/reminder-reconcile-pending',
+      `new_id:${rotated}`,
     );
     await expect(getOrCreateDeviceId()).resolves.toBe(rotated);
   });

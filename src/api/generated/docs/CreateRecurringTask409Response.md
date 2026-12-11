@@ -10,6 +10,7 @@ Name | Type
 `statusCode` | number
 `error` | string
 `message` | string
+`deviceId` | string
 
 ## Example
 
@@ -23,6 +24,7 @@ const example = {
   "error": Conflict,
   "message": A new day has started and a daily reset is required. Reload current state and retry.
 ,
+  "deviceId": 6f1d2c3a-8b4e-4f91-9c0a-1e2d3f4a5b6c,
 } satisfies CreateRecurringTask409Response
 
 console.log(example)

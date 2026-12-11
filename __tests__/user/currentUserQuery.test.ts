@@ -68,6 +68,7 @@ const updateUserPreferences = authApi.updateUserPreferences as jest.Mock;
 const baseDevice: UserDevice = {
   deviceId: 'device-1',
   platform: 'ANDROID',
+  androidId: null,
   appVersion: '1.2.7',
   manufacturer: 'Google',
   model: 'Pixel',

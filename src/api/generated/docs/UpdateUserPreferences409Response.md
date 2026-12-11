@@ -10,6 +10,7 @@ Name | Type
 `statusCode` | number
 `error` | string
 `message` | string
+`deviceId` | string
 
 ## Example
 
@@ -21,8 +22,9 @@ const example = {
   "code": null,
   "statusCode": null,
   "error": Conflict,
-  "message": Device model does not match the stored device. Generate a new installation id and retry once.
+  "message": This Android installation is already registered under another device id. Persist the returned deviceId and retry once.
 ,
+  "deviceId": 6f1d2c3a-8b4e-4f91-9c0a-1e2d3f4a5b6c,
 } satisfies UpdateUserPreferences409Response
 
 console.log(example)

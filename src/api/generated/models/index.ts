@@ -11,6 +11,7 @@ export * from './CreateTaskRequest';
 export * from './CustomerPortalSession';
 export * from './DailyResetConflictError';
 export * from './DailyReviewReminderCommandOutboxItem';
+export * from './DeviceAlreadyRegisteredError';
 export * from './DeviceModelMismatchError';
 export * from './DevicePlatform';
 export * from './DevicePlatformMismatchError';

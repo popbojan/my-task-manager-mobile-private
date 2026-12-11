@@ -34,6 +34,7 @@ describe('dailyOpenTasksReminderPrefsFromUser', () => {
         device: {
           deviceId: 'd1',
           platform: DevicePlatform.Android,
+          androidId: null,
           appVersion: '1.0.0',
           manufacturer: null,
           model: 'Pixel',
@@ -58,6 +59,7 @@ describe('dailyOpenTasksReminderPrefsFromUser', () => {
         device: {
           deviceId: 'd1',
           platform: DevicePlatform.Android,
+          androidId: null,
           appVersion: null,
           manufacturer: null,
           model: null,

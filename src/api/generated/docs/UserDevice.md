@@ -9,6 +9,7 @@ Name | Type
 ------------ | -------------
 `deviceId` | string
 `platform` | [DevicePlatform](DevicePlatform.md)
+`androidId` | string
 `appVersion` | string
 `manufacturer` | string
 `model` | string
@@ -28,6 +29,7 @@ import type { UserDevice } from ''
 const example = {
   "deviceId": 6f1d2c3a-8b4e-4f91-9c0a-1e2d3f4a5b6c,
   "platform": null,
+  "androidId": a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a,
   "appVersion": 1.4.0,
   "manufacturer": Apple,
   "model": iPhone 15,

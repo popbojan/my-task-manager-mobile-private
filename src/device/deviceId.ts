@@ -12,7 +12,8 @@ type DeviceIdReason =
   | 'first_launch'
   | 'storage_read_error'
   | 'restored_from_block_store'
-  | 'conflict_rotation';
+  | 'conflict_rotation'
+  | 'adopted_from_backend';
 
 let cachedDeviceId: string | null = null;
 let loadInFlight: Promise<string> | null = null;
@@ -149,4 +150,31 @@ export async function rotateDeviceId(): Promise<string> {
   await markPendingReminderReconcile('new_id', next);
   trackDeviceIdSource('conflict_rotation');
   return next;
+}
+
+/**
+ * Adopt the durable device id the backend returned with
+ * DEVICE_ALREADY_REGISTERED (this installation is already registered under it).
+ *
+ * Persists first: when the id cannot be stored, NOTHING changes and `false` is
+ * returned so the caller must not retry with it. On success the in-memory
+ * cache is updated, so every later request uses the backend id. The id is the
+ * pre-existing device, so its server-side reminders are valid but local alarms
+ * may be missing → schedule the same background reconcile as a restore.
+ */
+export async function adoptDeviceId(deviceId: string): Promise<boolean> {
+  if (cachedDeviceId === deviceId) {
+    return true;
+  }
+
+  if (!(await persistDeviceId(deviceId))) {
+    return false;
+  }
+
+  cachedDeviceId = deviceId;
+  loadInFlight = null;
+  mirrorToBlockStore(deviceId);
+  await markPendingReminderReconcile('restored', deviceId);
+  trackDeviceIdSource('adopted_from_backend');
+  return true;
 }

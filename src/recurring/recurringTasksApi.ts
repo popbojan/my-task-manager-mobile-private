@@ -12,6 +12,7 @@ export async function getRecurringTasks(): Promise<RecurringTask[]> {
   return withDeviceConflictRetry(
     headers => authApi.getRecurringTasks(headers),
     getRecurringTaskDeviceHeaders,
+    { recoverAlreadyRegistered: true },
   );
 }
 
@@ -26,6 +27,7 @@ export async function getRecurringTask(
         ...headers,
       }),
     getRecurringTaskDeviceHeaders,
+    { recoverAlreadyRegistered: true },
   );
 }
 
@@ -40,6 +42,7 @@ export async function createRecurringTask(
         ...headers,
       }),
     getRecurringTaskDeviceHeaders,
+    { recoverAlreadyRegistered: true },
   );
 }
 
@@ -56,6 +59,7 @@ export async function updateRecurringTask(
         ...headers,
       }),
     getRecurringTaskDeviceHeaders,
+    { recoverAlreadyRegistered: true },
   );
 }
 
@@ -70,5 +74,6 @@ export async function deleteRecurringTask(
         ...headers,
       }),
     getRecurringTaskDeviceHeaders,
+    { recoverAlreadyRegistered: true },
   );
 }

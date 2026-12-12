@@ -26,6 +26,7 @@ function loadDeviceId() {
   return require('@/device/deviceId') as {
     getOrCreateDeviceId: () => Promise<string>;
     rotateDeviceId: () => Promise<string>;
+    adoptDeviceId: (id: string) => Promise<boolean>;
   };
 }
 
@@ -137,5 +138,30 @@ describe('getOrCreateDeviceId', () => {
       `new_id:${rotated}`,
     );
     await expect(getOrCreateDeviceId()).resolves.toBe(rotated);
+  });
+
+  it('adoptDeviceId stores the backend id and serves it to later requests', async () => {
+    const AsyncStorage = loadStorage();
+    AsyncStorage.getItem.mockResolvedValue('old-id');
+    const { getOrCreateDeviceId, adoptDeviceId } = loadDeviceId();
+
+    await expect(getOrCreateDeviceId()).resolves.toBe('old-id');
+    await expect(adoptDeviceId('backend-id')).resolves.toBe(true);
+
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith('@mtm/device-id', 'backend-id');
+    expect(mockWriteBlockStore).toHaveBeenLastCalledWith('backend-id');
+    await expect(getOrCreateDeviceId()).resolves.toBe('backend-id');
+  });
+
+  it('adoptDeviceId keeps the current id when storing fails', async () => {
+    const AsyncStorage = loadStorage();
+    AsyncStorage.getItem.mockResolvedValue('old-id');
+    const { getOrCreateDeviceId, adoptDeviceId } = loadDeviceId();
+    await getOrCreateDeviceId();
+
+    AsyncStorage.setItem.mockRejectedValueOnce(new Error('disk full'));
+
+    await expect(adoptDeviceId('backend-id')).resolves.toBe(false);
+    await expect(getOrCreateDeviceId()).resolves.toBe('old-id');
   });
 });

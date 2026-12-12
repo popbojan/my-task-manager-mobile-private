@@ -6,8 +6,12 @@ import type {
 } from '@/api/generated';
 import { authApi } from '@/api/authClient';
 import { isAuthDeviceConflictError } from '@/device/authDeviceConflictRetry';
+import { resolveAlreadyRegisteredRetryHeaders } from '@/device/deviceAlreadyRegistered';
 import { rotateDeviceId } from '@/device/deviceId';
-import { getPreferencesDeviceHeaders } from '@/device/deviceRequestHeaders';
+import {
+  getPreferencesDeviceHeaders,
+  type DeviceRequestHeaders,
+} from '@/device/deviceRequestHeaders';
 import {
   buildPersonalIntroPreferencesPatch,
   type PersonalIntroFocusInput,
@@ -33,8 +37,8 @@ export function applyPreferencesToCurrentUser(
 
 async function updateUserPreferencesOnce(
   patch: UpdateUserPreferencesRequest,
+  deviceHeaders: DeviceRequestHeaders,
 ): Promise<UserPreferencesResponse> {
-  const deviceHeaders = await getPreferencesDeviceHeaders();
   return authApi.updateUserPreferences({
     updateUserPreferencesRequest: patch,
     ...deviceHeaders,
@@ -42,8 +46,10 @@ async function updateUserPreferencesOnce(
 }
 
 /**
- * PATCH preferences with required device headers. On platform/model mismatch,
- * rotate installation id once and retry (same as auth OTP).
+ * PATCH preferences with required device headers. One retry on a device
+ * conflict (same as auth OTP): platform/model mismatch → rotate the
+ * installation id; DEVICE_ALREADY_REGISTERED → adopt the backend deviceId and
+ * repeat the same request (only X-Device-Id changes).
  */
 export async function patchUserPreferences(
   queryClient: QueryClient,
@@ -51,14 +57,25 @@ export async function patchUserPreferences(
   patch: UpdateUserPreferencesRequest,
 ): Promise<UserPreferencesResponse> {
   let preferences: UserPreferencesResponse;
+  const deviceHeaders = await getPreferencesDeviceHeaders();
   try {
-    preferences = await updateUserPreferencesOnce(patch);
+    preferences = await updateUserPreferencesOnce(patch, deviceHeaders);
   } catch (error) {
-    if (!(await isAuthDeviceConflictError(error))) {
+    const adoptedHeaders = await resolveAlreadyRegisteredRetryHeaders(
+      error,
+      deviceHeaders,
+    );
+    if (adoptedHeaders) {
+      preferences = await updateUserPreferencesOnce(patch, adoptedHeaders);
+    } else if (!(await isAuthDeviceConflictError(error))) {
       throw error;
+    } else {
+      await rotateDeviceId();
+      preferences = await updateUserPreferencesOnce(
+        patch,
+        await getPreferencesDeviceHeaders(),
+      );
     }
-    await rotateDeviceId();
-    preferences = await updateUserPreferencesOnce(patch);
   }
 
   if (accessToken) {

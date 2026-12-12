@@ -1,4 +1,5 @@
 import { DevicePlatform } from '@/api/generated';
+import { getAndroidId } from '@/device/androidId';
 import { getOrCreateDeviceId } from '@/device/deviceId';
 import {
   getDeviceManufacturer,
@@ -16,6 +17,7 @@ export type DeviceRequestHeaders = {
   xDeviceModel: string;
   xDeviceOSName?: string;
   xDeviceOSVersion: string;
+  xDeviceAndroidId?: string;
 };
 
 /**
@@ -27,6 +29,7 @@ export async function getAuthDeviceHeaders(): Promise<DeviceRequestHeaders> {
   const xDeviceId = await getOrCreateDeviceId();
   const manufacturer = getDeviceManufacturer();
   const osName = getDeviceOsName();
+  const androidId = await getAndroidId();
 
   return {
     xDeviceId,
@@ -36,6 +39,7 @@ export async function getAuthDeviceHeaders(): Promise<DeviceRequestHeaders> {
     xDeviceModel: getRequiredDeviceModel(),
     ...(osName ? { xDeviceOSName: osName } : {}),
     xDeviceOSVersion: getDeviceOsVersion(),
+    ...(androidId ? { xDeviceAndroidId: androidId } : {}),
   };
 }
 

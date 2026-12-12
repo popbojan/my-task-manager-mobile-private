@@ -2,6 +2,7 @@ package app.mytaskmanager
 
 import android.app.Application
 import app.mytaskmanager.blockstore.DeviceBlockStorePackage
+import app.mytaskmanager.deviceandroidid.DeviceAndroidIdPackage
 import app.mytaskmanager.devicetimezone.DeviceTimezonePackage
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
@@ -19,6 +20,7 @@ class MainApplication : Application(), ReactApplication {
           // Packages that cannot be autolinked yet can be added manually here, for example:
           // add(MyReactNativePackage())
           add(DeviceBlockStorePackage())
+          add(DeviceAndroidIdPackage())
           add(DeviceTimezonePackage())
         },
     )
